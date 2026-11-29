@@ -1,0 +1,8 @@
+# dsh-teach-tomake bundle patch
+# 往当前 profile 的 roster 里插一行；node 半边读 D:\导师模式，
+# browser 半边（exports["./client"]）在 Web GUI 里画侧栏入口和复盘页。
+- insert:
+    - id: dsh-teach-tomake
+      name: dsh-teach-tomake
+      config:
+        root: 'D:\导师模式'

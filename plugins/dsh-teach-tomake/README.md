@@ -1,0 +1,67 @@
+# dsh-teach-tomake · 开发者导师模式
+
+> DeepSeek Harness（dsh）插件：侧栏常驻「开发者导师模式」入口 + 一页课程复盘。
+> 仓库：[OStonefishO/Dsh-addition](https://github.com/OStonefishO/Dsh-addition)
+
+## 它做什么
+
+| 半边 | 干什么 |
+|---|---|
+| Host（`index.js`） | 把 `D:\导师模式` 变成只读接口：`/teach/api/lessons`、`/teach/file?p=` |
+| Client（`client.js`） | 侧栏图标（学士帽）+ 主区域复盘页：课程列表、教程 Markdown、成品图、工程文件 |
+
+侧栏入口会一直显示；点进去就是「我这次又学了什么」的清单：
+
+- 左边：按序号排的课程（`001-Godot-平台跳跃` …）
+- 右边三页签：**教程**（md 渲染，表格/代码块/图片都在）、**成品图**（标注图、代码卡）、**工程**（目录、文档、标注源文件）
+
+## 目录约定
+
+```
+D:\导师模式\
+├── README.md            课程索引
+└── 001-<主题>\
+    ├── out\             成品：标注图、代码卡、教程 md
+    ├── shots\           原始截图
+    └── <工程目录>\      可运行工程
+```
+
+开新一课：
+
+```powershell
+& "C:\Users\MECHREVO\.dsh\skills\dev-mentor\tools\mklesson.ps1" -Name "Godot-二段跳"
+```
+
+## 安装
+
+```bash
+git clone https://github.com/OStonefishO/Dsh-addition.git
+# 用 dsh 的插件安装器指向本地目录（本机路径示例）
+#   plugins/dsh-teach-tomake
+```
+
+或者用 curl 装进 profile 后重启 dsh（Web GUI 的客户端模块在重启后加载新一代代码）。
+
+## 配置
+
+`cordis.patch.yml` 里只有一项：
+
+```yaml
+config:
+  root: 'D:\导师模式'
+```
+
+改 `root` 就换课程仓库位置，不需要改代码。
+
+## 接口
+
+| 路径 | 返回 |
+|---|---|
+| `GET /teach/api/lessons` | `{ root, generatedAt, index, lessons: [{ id, seq, title, docs[], images[], extras[], folders[], mtime }] }` |
+| `GET /teach/file?p=<相对路径>` | 课程文件夹里的原始文件；越出 root 的路径直接 403 |
+
+只读，没有任何写接口。
+
+## License
+
+MIT

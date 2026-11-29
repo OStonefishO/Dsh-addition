@@ -1,0 +1,50 @@
+{
+  "name": "dsh-teach-tomake",
+  "version": "0.1.0",
+  "description": "开发者导师模式 · DeepSeek Harness 插件：侧栏常驻入口 + 课程复盘页，把 D:\\导师模式 下每次生成的教程、标注图、代码卡集中成一个可复习的仓库。",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "icon": "./icon.svg",
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-bundle",
+    "cordis",
+    "tutorial",
+    "mentor"
+  ],
+  "license": "MIT",
+  "author": "OStonefishO",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OStonefishO/Dsh-addition.git"
+  },
+  "homepage": "https://github.com/OStonefishO/Dsh-addition#readme",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  }
+}

@@ -1,0 +1,846 @@
+/**
+ * dsh-teach-tomake · Client half（浏览器半边）
+ *
+ * 做两件事：
+ *   1. 侧栏加一个常驻入口「开发者导师模式」（图标是一顶学士帽）
+ *   2. 主区域是一页课程复盘：左边课程列表，右边看教程 Markdown、成品标注图、工程文件
+ *
+ * 数据来自 node 半边的只读接口：
+ *   GET /teach/api/lessons   ← D:\导师模式 的目录快照
+ *   GET /teach/file?p=...    ← 课程文件夹里的 png / md / json
+ */
+window.__ModuleLoader__.load({
+  id: 'dsh-teach-tomake',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+
+    const PANEL = 'dev-mentor'
+    const API_LESSONS = '/teach/api/lessons'
+    const fileUrl = (p) => '/teach/file?p=' + encodeURIComponent(p)
+
+    /* ------------------------------------------------------------------ 文案 */
+    const STR = {
+      zh: {
+        panel: '开发者导师模式',
+        title: '开发者导师模式',
+        sub: '每次生成的内容都归档在这里，随时翻回去复习',
+        root: '课程仓库',
+        refresh: '刷新',
+        loading: '正在读课程目录…',
+        emptyTitle: '还没有课程',
+        emptyBody: '跑一次导师模式就有了。开一门新课时，先建编号文件夹：',
+        emptyCmd: '& "C:\\Users\\MECHREVO\\.dsh\\skills\\dev-mentor\\tools\\mklesson.ps1" -Name "Godot-二段跳"',
+        emptyHint: '产出会落在 D:\\导师模式\\0XX-主题\\，这个页面下一次刷新就能看到。',
+        error: '读不到课程目录',
+        errorHint: '检查根目录是否存在，或 node 半边是否已加载（/teach/api/lessons）。',
+        tabDoc: '教程',
+        tabImages: '成品图',
+        tabFiles: '工程',
+        noDoc: '这门课还没有教程 md',
+        noImages: '这门课还没有成品图（跑一遍截图就有了）',
+        noFiles: '没有可列的文件',
+        folders: '目录',
+        docs: '文档',
+        extras: '标注源文件',
+        lessons: '门课',
+        images: '张图',
+        openRaw: '原图',
+        rule1: '定位图',
+        rule2: '代码卡',
+        rule3: '操作步骤',
+        rule4: '跑通截图',
+        mode: '四件套',
+      },
+      en: {
+        panel: 'Developer mentor',
+        title: 'Developer mentor',
+        sub: 'Everything each session produced, filed for review',
+        root: 'Course repo',
+        refresh: 'Refresh',
+        loading: 'Reading the course folder…',
+        emptyTitle: 'No lessons yet',
+        emptyBody: 'Run the mentor mode once. Start a new lesson by creating a numbered folder:',
+        emptyCmd: '& "C:\\Users\\MECHREVO\\.dsh\\skills\\dev-mentor\\tools\\mklesson.ps1" -Name "Godot-double-jump"',
+        emptyHint: 'Outputs land in D:\\导师模式\\0XX-topic\\ and show up here on the next refresh.',
+        error: 'Cannot read the course folder',
+        errorHint: 'Check that the root exists and the host half is loaded (/teach/api/lessons).',
+        tabDoc: 'Guide',
+        tabImages: 'Shots',
+        tabFiles: 'Project',
+        noDoc: 'No markdown guide in this lesson yet',
+        noImages: 'No rendered shots in this lesson yet',
+        noFiles: 'Nothing to list',
+        folders: 'Folders',
+        docs: 'Docs',
+        extras: 'Annotation sources',
+        lessons: 'lessons',
+        images: 'images',
+        openRaw: 'Open',
+        rule1: 'Locator',
+        rule2: 'Code card',
+        rule3: 'Steps',
+        rule4: 'Run proof',
+        mode: 'Bundle',
+      },
+    }
+
+    const langState = { value: 'zh', listeners: new Set() }
+    function setLang(next) {
+      if (!next || langState.value === next) return
+      langState.value = next
+      langState.listeners.forEach((fn) => fn(next))
+    }
+    function useLang() {
+      const [value, setValue] = React.useState(langState.value)
+      React.useEffect(() => {
+        const fn = (next) => setValue(next)
+        langState.listeners.add(fn)
+        return () => {
+          langState.listeners.delete(fn)
+        }
+      }, [])
+      return value
+    }
+
+    /* ------------------------------------------------------------------ 样式 */
+    const C = {
+      bg: 'var(--dsw-alias-bg-base)',
+      layer1: 'var(--dsw-alias-bg-layer-1)',
+      layer2: 'var(--dsw-alias-bg-layer-2)',
+      line: 'var(--dsw-alias-border-l1)',
+      line2: 'var(--dsw-alias-border-l2)',
+      brand: 'var(--dsw-alias-brand-primary)',
+      text: 'var(--dsw-alias-label-primary)',
+      dim: 'var(--dsw-alias-label-secondary)',
+      err: 'var(--dsw-alias-state-error-primary)',
+      ok: 'var(--dsw-alias-state-success-primary)',
+    }
+
+    const S = {
+      root: {
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100%',
+        minHeight: 0,
+        background: C.bg,
+        color: C.text,
+        fontFamily: 'inherit',
+      },
+      header: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        padding: '14px 20px',
+        borderBottom: '1px solid ' + C.line,
+        flex: '0 0 auto',
+      },
+      title: { fontSize: 16, fontWeight: 600, letterSpacing: 0.2 },
+      chip: {
+        fontSize: 11,
+        lineHeight: '18px',
+        padding: '0 8px',
+        borderRadius: 9,
+        border: '1px solid ' + C.line2,
+        color: C.dim,
+        whiteSpace: 'nowrap',
+      },
+      spacer: { flex: 1 },
+      btn: {
+        fontSize: 12,
+        padding: '5px 12px',
+        borderRadius: 8,
+        border: '1px solid ' + C.line2,
+        background: C.layer1,
+        color: C.text,
+        cursor: 'pointer',
+      },
+      body: { flex: 1, minHeight: 0, display: 'flex' },
+      aside: {
+        width: 268,
+        flex: '0 0 268px',
+        borderRight: '1px solid ' + C.line,
+        overflowY: 'auto',
+        padding: '10px 10px 24px',
+        background: C.layer1,
+      },
+      asideHead: {
+        fontSize: 11,
+        letterSpacing: 0.6,
+        textTransform: 'uppercase',
+        color: C.dim,
+        padding: '6px 8px 10px',
+      },
+      row: (active) => ({
+        display: 'block',
+        width: '100%',
+        textAlign: 'left',
+        border: '1px solid ' + (active ? C.brand : 'transparent'),
+        background: active ? C.layer2 : 'transparent',
+        borderRadius: 10,
+        padding: '9px 10px',
+        marginBottom: 4,
+        cursor: 'pointer',
+        color: C.text,
+        font: 'inherit',
+      }),
+      rowSeq: { fontSize: 11, color: C.dim, fontVariantNumeric: 'tabular-nums' },
+      rowTitle: { fontSize: 13, lineHeight: '19px', marginTop: 2, wordBreak: 'break-word' },
+      rowMeta: { fontSize: 11, color: C.dim, marginTop: 4, display: 'flex', gap: 8 },
+      main: { flex: 1, minWidth: 0, overflowY: 'auto', padding: '18px 24px 64px' },
+      lessonHead: { display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' },
+      lessonSeq: {
+        fontSize: 12,
+        fontWeight: 700,
+        color: C.bg,
+        background: C.brand,
+        borderRadius: 6,
+        padding: '1px 7px',
+        fontVariantNumeric: 'tabular-nums',
+      },
+      lessonTitle: { fontSize: 20, fontWeight: 650, margin: 0 },
+      meta: { fontSize: 12, color: C.dim, marginTop: 6, display: 'flex', gap: 14, flexWrap: 'wrap' },
+      tabs: { display: 'flex', gap: 6, margin: '16px 0 14px', borderBottom: '1px solid ' + C.line, paddingBottom: 8 },
+      tab: (active) => ({
+        fontSize: 12.5,
+        padding: '5px 11px',
+        borderRadius: 8,
+        cursor: 'pointer',
+        border: '1px solid ' + (active ? C.brand : 'transparent'),
+        background: active ? C.layer2 : 'transparent',
+        color: active ? C.text : C.dim,
+        font: 'inherit',
+      }),
+      md: { fontSize: 13.5, lineHeight: '1.75', maxWidth: 980 },
+      mdH: { fontWeight: 650, margin: '22px 0 10px', lineHeight: '1.35' },
+      mdP: { margin: '10px 0' },
+      mdImg: {
+        display: 'block',
+        maxWidth: '100%',
+        borderRadius: 10,
+        border: '1px solid ' + C.line2,
+        margin: '12px 0',
+        background: C.layer1,
+      },
+      mdCode: {
+        fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+        fontSize: 12.5,
+        padding: '1px 5px',
+        borderRadius: 5,
+        background: C.layer2,
+        border: '1px solid ' + C.line,
+      },
+      mdPre: {
+        fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+        fontSize: 12.5,
+        lineHeight: '1.6',
+        padding: '12px 14px',
+        borderRadius: 10,
+        background: C.layer1,
+        border: '1px solid ' + C.line,
+        overflowX: 'auto',
+        whiteSpace: 'pre',
+      },
+      mdLink: { color: C.brand, textDecoration: 'none' },
+      mdList: { margin: '8px 0 8px 4px', paddingLeft: 20 },
+      mdLi: { margin: '4px 0' },
+      quote: {
+        margin: '12px 0',
+        padding: '8px 14px',
+        borderLeft: '3px solid ' + C.brand,
+        background: C.layer1,
+        borderRadius: '0 8px 8px 0',
+        color: C.dim,
+      },
+      hr: { border: 0, borderTop: '1px solid ' + C.line, margin: '20px 0' },
+      tableWrap: { overflowX: 'auto', margin: '12px 0' },
+      table: { borderCollapse: 'collapse', fontSize: 12.5, minWidth: 420 },
+      th: {
+        textAlign: 'left',
+        padding: '7px 10px',
+        borderBottom: '1px solid ' + C.line2,
+        background: C.layer1,
+        fontWeight: 600,
+        whiteSpace: 'nowrap',
+      },
+      td: { padding: '7px 10px', borderBottom: '1px solid ' + C.line, verticalAlign: 'top' },
+      gallery: {
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+        gap: 14,
+      },
+      card: {
+        border: '1px solid ' + C.line2,
+        borderRadius: 12,
+        background: C.layer1,
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+      },
+      cardImg: { width: '100%', display: 'block', background: '#0b0d12' },
+      cardFoot: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '7px 10px',
+        fontSize: 11.5,
+        color: C.dim,
+        borderTop: '1px solid ' + C.line,
+      },
+      fileRow: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        padding: '7px 10px',
+        borderRadius: 8,
+        border: '1px solid ' + C.line,
+        background: C.layer1,
+        marginBottom: 6,
+        fontSize: 12.5,
+      },
+      mono: { fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', fontSize: 12 },
+      notice: {
+        padding: '14px 16px',
+        borderRadius: 12,
+        border: '1px solid ' + C.line2,
+        background: C.layer1,
+        fontSize: 13,
+        lineHeight: '1.7',
+        maxWidth: 760,
+      },
+      errBox: {
+        padding: '12px 14px',
+        borderRadius: 10,
+        border: '1px solid ' + C.err,
+        color: C.err,
+        fontSize: 12.5,
+        marginBottom: 12,
+      },
+    }
+
+    /* ------------------------------------------------------- Markdown 渲染 */
+    const resolveSrc = (src, base) => {
+      const raw = String(src || '').trim()
+      if (!raw) return ''
+      if (/^(https?:|data:|blob:|\/)/i.test(raw)) return raw
+      const clean = raw.replace(/^\.\//, '')
+      return fileUrl(base ? base + '/' + clean : clean)
+    }
+
+    function renderInline(text, base) {
+      const out = []
+      let i = 0
+      let buf = ''
+      let k = 0
+      const src = String(text ?? '')
+      const flush = () => {
+        if (buf) {
+          out.push(buf)
+          buf = ''
+        }
+      }
+      while (i < src.length) {
+        const c = src[i]
+        if (c === '`') {
+          const end = src.indexOf('`', i + 1)
+          if (end > i) {
+            flush()
+            out.push(h('code', { key: 'c' + k++, style: S.mdCode }, src.slice(i + 1, end)))
+            i = end + 1
+            continue
+          }
+        }
+        if (c === '!' && src[i + 1] === '[') {
+          const close = src.indexOf(']', i + 2)
+          const open = close >= 0 ? src.indexOf('(', close) : -1
+          const end = open >= 0 ? src.indexOf(')', open) : -1
+          if (close > i && open === close + 1 && end > open) {
+            flush()
+            const alt = src.slice(i + 2, close)
+            const href = resolveSrc(src.slice(open + 1, end), base)
+            out.push(
+              h(
+                'a',
+                { key: 'im' + k++, href, target: '_blank', rel: 'noreferrer', title: alt },
+                h('img', { src: href, alt, style: S.mdImg }),
+              ),
+            )
+            i = end + 1
+            continue
+          }
+        }
+        if (c === '[') {
+          const close = src.indexOf(']', i + 1)
+          const open = close >= 0 ? src.indexOf('(', close) : -1
+          const end = open >= 0 ? src.indexOf(')', open) : -1
+          if (close > i && open === close + 1 && end > open) {
+            flush()
+            out.push(
+              h(
+                'a',
+                { key: 'a' + k++, href: src.slice(open + 1, end), target: '_blank', rel: 'noreferrer', style: S.mdLink },
+                src.slice(i + 1, close),
+              ),
+            )
+            i = end + 1
+            continue
+          }
+        }
+        if (c === '*' && src[i + 1] === '*') {
+          const end = src.indexOf('**', i + 2)
+          if (end > i) {
+            flush()
+            out.push(h('strong', { key: 'b' + k++ }, src.slice(i + 2, end)))
+            i = end + 2
+            continue
+          }
+        }
+        buf += c
+        i += 1
+      }
+      flush()
+      return out
+    }
+
+    const TABLE_SEP = /^\s*\|?[\s:|-]+\|[\s:|-]*$/
+
+    function renderMarkdown(text, base) {
+      const lines = String(text ?? '')
+        .replace(/\r\n/g, '\n')
+        .split('\n')
+      const blocks = []
+      let i = 0
+      const parseRow = (line) =>
+        line
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((cell) => cell.trim())
+
+      while (i < lines.length) {
+        const line = lines[i]
+
+        if (/^\s*```/.test(line)) {
+          i += 1
+          const code = []
+          while (i < lines.length && !/^\s*```/.test(lines[i])) {
+            code.push(lines[i])
+            i += 1
+          }
+          i += 1
+          blocks.push(h('pre', { key: 'pre' + blocks.length, style: S.mdPre }, h('code', null, code.join('\n'))))
+          continue
+        }
+
+        if (/^\s*\|/.test(line) && TABLE_SEP.test(lines[i + 1] || '')) {
+          const head = parseRow(line)
+          i += 2
+          const rows = []
+          while (i < lines.length && /^\s*\|/.test(lines[i])) {
+            rows.push(parseRow(lines[i]))
+            i += 1
+          }
+          blocks.push(
+            h(
+              'div',
+              { key: 'tw' + blocks.length, style: S.tableWrap },
+              h(
+                'table',
+                { style: S.table },
+                h('thead', null, h('tr', null, head.map((cell, ci) => h('th', { key: ci, style: S.th }, renderInline(cell, base))))),
+                h(
+                  'tbody',
+                  null,
+                  rows.map((row, ri) =>
+                    h('tr', { key: ri }, row.map((cell, ci) => h('td', { key: ci, style: S.td }, renderInline(cell, base)))),
+                  ),
+                ),
+              ),
+            ),
+          )
+          continue
+        }
+
+        const heading = /^(#{1,6})\s+(.*)$/.exec(line)
+        if (heading) {
+          const level = heading[1].length
+          const size = [24, 19.5, 17, 15.5, 14.5, 13.5][level - 1]
+          blocks.push(
+            h('h' + level, { key: 'h' + blocks.length, style: { ...S.mdH, fontSize: size } }, renderInline(heading[2], base)),
+          )
+          i += 1
+          continue
+        }
+
+        if (/^\s*(---|\*\*\*|___)\s*$/.test(line)) {
+          blocks.push(h('hr', { key: 'hr' + blocks.length, style: S.hr }))
+          i += 1
+          continue
+        }
+
+        if (/^\s*>\s?/.test(line)) {
+          const quote = []
+          while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+            quote.push(lines[i].replace(/^\s*>\s?/, ''))
+            i += 1
+          }
+          blocks.push(h('blockquote', { key: 'q' + blocks.length, style: S.quote }, renderInline(quote.join(' '), base)))
+          continue
+        }
+
+        if (/^\s*[-*+]\s+/.test(line)) {
+          const items = []
+          while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+            items.push(lines[i].replace(/^\s*[-*+]\s+/, ''))
+            i += 1
+          }
+          blocks.push(
+            h('ul', { key: 'ul' + blocks.length, style: S.mdList }, items.map((item, ii) => h('li', { key: ii, style: S.mdLi }, renderInline(item, base)))),
+          )
+          continue
+        }
+
+        if (/^\s*\d+[.)]\s+/.test(line)) {
+          const items = []
+          while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
+            items.push(lines[i].replace(/^\s*\d+[.)]\s+/, ''))
+            i += 1
+          }
+          blocks.push(
+            h('ol', { key: 'ol' + blocks.length, style: S.mdList }, items.map((item, ii) => h('li', { key: ii, style: S.mdLi }, renderInline(item, base)))),
+          )
+          continue
+        }
+
+        if (!line.trim()) {
+          i += 1
+          continue
+        }
+
+        const para = [line]
+        i += 1
+        while (
+          i < lines.length &&
+          lines[i].trim() &&
+          !/^(#{1,6}\s|```|\s*[-*+]\s|\s*\d+[.)]\s|\s*>|\s*\||\s*(---|\*\*\*|___)\s*$)/.test(lines[i]) &&
+          !TABLE_SEP.test(lines[i])
+        ) {
+          para.push(lines[i])
+          i += 1
+        }
+        blocks.push(h('p', { key: 'p' + blocks.length, style: S.mdP }, renderInline(para.join(' '), base)))
+      }
+      return blocks
+    }
+
+    /* ---------------------------------------------------------------- 图标 */
+    function MentorIcon(props) {
+      const size = (props && props.size) || 18
+      return h(
+        'svg',
+        {
+          width: size,
+          height: size,
+          viewBox: '0 0 64 64',
+          fill: 'none',
+          'aria-hidden': true,
+          style: { display: 'block' },
+        },
+        h(
+          'defs',
+          { key: 'd' },
+          h(
+            'linearGradient',
+            { id: 'dmGrad', x1: '0', y1: '0', x2: '1', y2: '1' },
+            h('stop', { offset: '0', stopColor: '#2bd9a4' }),
+            h('stop', { offset: '1', stopColor: '#3aa0ff' }),
+          ),
+        ),
+        h('path', { key: 'cap', d: 'M32 14 54 24 32 34 10 24 Z', fill: 'url(#dmGrad)' }),
+        h('path', {
+          key: 'band',
+          d: 'M20 29.5v9.2c0 3.9 5.4 6.6 12 6.6s12-2.7 12-6.6v-9.2',
+          stroke: 'currentColor',
+          strokeWidth: 3,
+          strokeLinecap: 'round',
+          opacity: 0.85,
+        }),
+        h('path', { key: 'tail', d: 'M54 24v10.5', stroke: 'currentColor', strokeWidth: 2.6, strokeLinecap: 'round', opacity: 0.85 }),
+        h('circle', { key: 'knot', cx: 54, cy: 37.5, r: 3, fill: 'currentColor' }),
+        h('path', { key: 'line', d: 'M22 50h20', stroke: 'url(#dmGrad)', strokeWidth: 3, strokeLinecap: 'round' }),
+      )
+    }
+
+    /* ------------------------------------------------------------ 页面主体 */
+    function MentorPage() {
+      const lang = useLang()
+      const t = STR[lang] || STR.zh
+      const [catalog, setCatalog] = React.useState(null)
+      const [status, setStatus] = React.useState('loading')
+      const [error, setError] = React.useState('')
+      const [selected, setSelected] = React.useState(null)
+      const [tab, setTab] = React.useState('doc')
+      const [doc, setDoc] = React.useState({ status: 'idle', text: '' })
+
+      async function load() {
+        setStatus('loading')
+        setError('')
+        try {
+          const res = await fetch(API_LESSONS, { cache: 'no-store' })
+          if (!res.ok) throw new Error('HTTP ' + res.status)
+          const data = await res.json()
+          setCatalog(data)
+          setStatus('ready')
+          setSelected((prev) => {
+            const list = Array.isArray(data.lessons) ? data.lessons : []
+            if (prev && list.some((lesson) => lesson.id === prev)) return prev
+            return list.length ? list[0].id : null
+          })
+        } catch (err) {
+          setStatus('error')
+          setError(String((err && err.message) || err))
+        }
+      }
+
+      React.useEffect(() => {
+        void load()
+      }, [])
+
+      const lessons = (catalog && Array.isArray(catalog.lessons) && catalog.lessons) || []
+      const lesson = lessons.find((item) => item.id === selected) || null
+      const firstDoc = lesson && lesson.docs && lesson.docs.length ? lesson.docs[0] : null
+
+      React.useEffect(() => {
+        if (!lesson) {
+          setDoc({ status: 'idle', text: '' })
+          return undefined
+        }
+        if (!firstDoc) {
+          setDoc({ status: 'empty', text: '' })
+          return undefined
+        }
+        let alive = true
+        setDoc({ status: 'loading', text: '' })
+        fetch(fileUrl(firstDoc.path), { cache: 'no-store' })
+          .then((res) => {
+            if (!res.ok) throw new Error('HTTP ' + res.status)
+            return res.text()
+          })
+          .then((text) => {
+            if (alive) setDoc({ status: 'ready', text })
+          })
+          .catch((err) => {
+            if (alive) setDoc({ status: 'error', text: String((err && err.message) || err) })
+          })
+        return () => {
+          alive = false
+        }
+      }, [lesson && lesson.id])
+
+      const imageCount = lesson ? lesson.images.length : 0
+      const tabs = [
+        { id: 'doc', label: t.tabDoc },
+        { id: 'images', label: t.tabImages + (imageCount ? ' (' + imageCount + ')' : '') },
+        { id: 'files', label: t.tabFiles },
+      ]
+
+      const header = h(
+        'div',
+        { style: S.header },
+        h(MentorIcon, { size: 20 }),
+        h('div', { style: S.title }, t.title),
+        h('span', { style: S.chip }, catalog ? catalog.root : t.root),
+        h('span', { style: S.chip }, t.mode + ' · ' + [t.rule1, t.rule2, t.rule3, t.rule4].join(' / ')),
+        h('div', { style: S.spacer }),
+        h('button', { type: 'button', style: S.btn, onClick: () => void load() }, t.refresh),
+      )
+
+      let body = null
+
+      if (status === 'loading' && !catalog) {
+        body = h('div', { style: { padding: '28px 24px', color: C.dim, fontSize: 13 } }, t.loading)
+      } else if (status === 'error' && !catalog) {
+        body = h(
+          'div',
+          { style: { padding: '28px 24px' } },
+          h('div', { style: S.errBox }, t.error + '：' + error),
+          h('div', { style: { ...S.notice, color: C.dim } }, t.errorHint),
+        )
+      } else if (!lessons.length) {
+        body = h(
+          'div',
+          { style: { padding: '36px 24px' } },
+          h(
+            'div',
+            { style: S.notice },
+            h('div', { style: { fontSize: 15, fontWeight: 600, marginBottom: 8 } }, t.emptyTitle),
+            h('div', { style: { color: C.dim, marginBottom: 10 } }, t.emptyBody),
+            h('pre', { style: { ...S.mdPre, margin: '0 0 10px' } }, t.emptyCmd),
+            h('div', { style: { color: C.dim } }, t.emptyHint),
+          ),
+        )
+      } else {
+        const aside = h(
+          'div',
+          { style: S.aside },
+          h('div', { style: S.asideHead }, t.root + ' · ' + lessons.length + ' ' + t.lessons),
+          lessons
+            .slice()
+            .reverse()
+            .map((item) =>
+              h(
+                'button',
+                {
+                  key: item.id,
+                  type: 'button',
+                  style: S.row(item.id === selected),
+                  onClick: () => {
+                    setSelected(item.id)
+                    if (tab === 'doc' && !item.docs.length) setTab('images')
+                  },
+                },
+                h('div', { style: S.rowSeq }, String(item.seq).padStart(3, '0')),
+                h('div', { style: S.rowTitle }, item.title),
+                h(
+                  'div',
+                  { style: S.rowMeta },
+                  h('span', null, (item.docs.length || 0) + ' ' + t.docs),
+                  h('span', null, (item.images.length || 0) + ' ' + t.images),
+                ),
+              ),
+            ),
+        )
+
+        let content = null
+        if (lesson) {
+          const head = h(
+            'div',
+            null,
+            h(
+              'div',
+              { style: S.lessonHead },
+              h('span', { style: S.lessonSeq }, String(lesson.seq).padStart(3, '0')),
+              h('h2', { style: S.lessonTitle }, lesson.title),
+            ),
+            h(
+              'div',
+              { style: S.meta },
+              h('span', null, t.root + '：' + lesson.dir),
+              h('span', null, '📁 ' + (lesson.folders.join(' · ') || '—')),
+              lesson.mtime ? h('span', null, new Date(lesson.mtime).toLocaleString()) : null,
+            ),
+            h(
+              'div',
+              { style: S.tabs },
+              tabs.map((item) =>
+                h(
+                  'button',
+                  { key: item.id, type: 'button', style: S.tab(tab === item.id), onClick: () => setTab(item.id) },
+                  item.label,
+                ),
+              ),
+            ),
+          )
+
+          let pane = null
+          if (tab === 'doc') {
+            if (doc.status === 'ready') {
+              pane = h('div', { style: S.md }, renderMarkdown(doc.text, lesson.dir))
+            } else if (doc.status === 'loading') {
+              pane = h('div', { style: { color: C.dim, fontSize: 13 } }, t.loading)
+            } else if (doc.status === 'empty') {
+              pane = h('div', { style: { color: C.dim, fontSize: 13 } }, t.noDoc)
+            } else if (doc.status === 'error') {
+              pane = h('div', { style: S.errBox }, doc.text)
+            }
+          } else if (tab === 'images') {
+            pane = lesson.images.length
+              ? h(
+                  'div',
+                  { style: S.gallery },
+                  lesson.images.map((img) =>
+                    h(
+                      'figure',
+                      { key: img.path, style: { ...S.card, margin: 0 } },
+                      h('a', { href: fileUrl(img.path), target: '_blank', rel: 'noreferrer' }, h('img', { src: fileUrl(img.path), alt: img.name, style: S.cardImg })),
+                      h(
+                        'figcaption',
+                        { style: S.cardFoot },
+                        h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, img.name),
+                        h('span', { style: S.chip }, img.from),
+                      ),
+                    ),
+                  ),
+                )
+              : h('div', { style: { color: C.dim, fontSize: 13 } }, t.noImages)
+          } else {
+            const rows = []
+            if (lesson.folders.length) {
+              rows.push(h('div', { key: 'fh', style: { ...S.asideHead, paddingLeft: 0 } }, t.folders))
+              lesson.folders.forEach((name) =>
+                rows.push(h('div', { key: 'f' + name, style: S.fileRow }, h('span', null, '📁'), h('span', { style: S.mono }, name + '/'))),
+              )
+            }
+            if (lesson.docs.length) {
+              rows.push(h('div', { key: 'dh', style: { ...S.asideHead, paddingLeft: 0, marginTop: 10 } }, t.docs))
+              lesson.docs.forEach((entry) =>
+                rows.push(
+                  h(
+                    'div',
+                    { key: 'd' + entry.path, style: S.fileRow },
+                    h('span', null, '📄'),
+                    h('a', { href: fileUrl(entry.path), target: '_blank', rel: 'noreferrer', style: S.mdLink }, entry.name),
+                  ),
+                ),
+              )
+            }
+            if (lesson.extras.length) {
+              rows.push(h('div', { key: 'eh', style: { ...S.asideHead, paddingLeft: 0, marginTop: 10 } }, t.extras))
+              lesson.extras.forEach((entry) =>
+                rows.push(
+                  h(
+                    'div',
+                    { key: 'e' + entry.path, style: S.fileRow },
+                    h('span', null, '🧾'),
+                    h('a', { href: fileUrl(entry.path), target: '_blank', rel: 'noreferrer', style: S.mdLink }, entry.name),
+                  ),
+                ),
+              )
+            }
+            pane = rows.length ? h('div', null, rows) : h('div', { style: { color: C.dim, fontSize: 13 } }, t.noFiles)
+          }
+
+          content = h('div', null, head, pane)
+        }
+
+        body = h('div', { style: S.body }, aside, h('div', { style: S.main }, content))
+      }
+
+      return h('div', { style: S.root }, header, body)
+    }
+
+    /* ------------------------------------------------------------- 注册 */
+    function apply(ctx) {
+      ctx.inject(['locale'], (c) => {
+        const sync = (snap) => {
+          const active = snap && snap.active ? String(snap.active) : ''
+          setLang(/^en\b/i.test(active) ? 'en' : 'zh')
+        }
+        try {
+          sync(c.locale.getSnapshot())
+          c.on('locale/change', sync)
+        } catch (err) {
+          console.warn('[dsh-teach-tomake] locale unavailable', err)
+        }
+      })
+
+      ctx.slots.inject('sidebar.panellist', () =>
+        ctx.slots.register({ name: 'sidebar.panellist', id: PANEL, order: 4, label: () => (STR[langState.value] || STR.zh).panel }, MentorIcon),
+      )
+      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL }, MentorPage))
+    }
+
+    return { inject: ['slots'], apply }
+  },
+})
