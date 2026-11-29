@@ -51,6 +51,18 @@ window.__ModuleLoader__.load({
         rule3: '操作步骤',
         rule4: '跑通截图',
         mode: '四件套',
+        tools: '工具',
+        toolsTitle: '用到的工具',
+        toolsEmpty: '这门课还没写 tools.json',
+        toolsHint: '在课程根目录放一个 tools.json：[{"name":"annotate.py","what":"红圈标注"}]',
+        zoomIn: '放大',
+        zoomOut: '缩小',
+        fit: '适应',
+        actual: '1:1',
+        close: '关闭',
+        raw: '原图',
+        viewerHint: '滚轮缩放 · 拖动平移 · 双击 2× · Esc 关闭',
+        loadingImage: '加载中…',
       },
       en: {
         panel: 'Developer mentor',
@@ -82,6 +94,18 @@ window.__ModuleLoader__.load({
         rule3: 'Steps',
         rule4: 'Run proof',
         mode: 'Bundle',
+        tools: 'Tools',
+        toolsTitle: 'Tools used',
+        toolsEmpty: 'No tools.json in this lesson yet',
+        toolsHint: 'Drop a tools.json in the lesson folder: [{"name":"annotate.py","what":"callout overlays"}]',
+        zoomIn: 'Zoom in',
+        zoomOut: 'Zoom out',
+        fit: 'Fit',
+        actual: '1:1',
+        close: 'Close',
+        raw: 'Open raw',
+        viewerHint: 'Wheel to zoom · drag to pan · double-click 2× · Esc to close',
+        loadingImage: 'Loading…',
       },
     }
 
@@ -123,6 +147,7 @@ window.__ModuleLoader__.load({
         flexDirection: 'column',
         height: '100%',
         minHeight: 0,
+        position: 'relative',
         background: C.bg,
         color: C.text,
         fontFamily: 'inherit',
@@ -316,6 +341,99 @@ window.__ModuleLoader__.load({
         fontSize: 12.5,
         marginBottom: 12,
       },
+      overlay: {
+        position: 'fixed',
+        inset: 0,
+        zIndex: 60,
+        background: 'rgba(3,5,9,0.88)',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '56px 26px 20px',
+      },
+      viewerBar: {
+        position: 'absolute',
+        top: 50,
+        right: 18,
+        zIndex: 2,
+        display: 'flex',
+        gap: 6,
+        alignItems: 'center',
+        background: 'rgba(18,22,30,0.94)',
+        border: '1px solid ' + C.line2,
+        borderRadius: 10,
+        padding: 6,
+      },
+      viewerBtn: {
+        fontSize: 12,
+        minWidth: 30,
+        padding: '4px 9px',
+        borderRadius: 7,
+        border: '1px solid transparent',
+        background: 'transparent',
+        color: C.text,
+        cursor: 'pointer',
+        font: 'inherit',
+      },
+      stage: {
+        flex: 1,
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+        cursor: 'grab',
+        touchAction: 'none',
+      },
+      stageImg: {
+        maxWidth: '100%',
+        maxHeight: '100%',
+        transformOrigin: 'center center',
+        borderRadius: 8,
+        background: '#0b0d12',
+        boxShadow: '0 20px 70px rgba(0,0,0,0.6)',
+        userSelect: 'none',
+        WebkitUserDrag: 'none',
+        willChange: 'transform',
+      },
+      viewerCap: {
+        position: 'relative',
+        zIndex: 2,
+        marginTop: 12,
+        display: 'flex',
+        gap: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexWrap: 'wrap',
+        maxWidth: '92%',
+        fontSize: 12,
+        color: C.dim,
+      },
+      toolsCard: {
+        position: 'absolute',
+        top: 58,
+        right: 18,
+        width: 368,
+        maxHeight: '72%',
+        overflowY: 'auto',
+        padding: '12px 14px 14px',
+        background: C.layer1,
+        border: '1px solid ' + C.line2,
+        borderRadius: 12,
+        boxShadow: '0 18px 48px rgba(0,0,0,0.45)',
+        zIndex: 70,
+      },
+      toolsHead: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 },
+      toolsTitle: { flex: 1, fontSize: 13, fontWeight: 650 },
+      toolRow: { padding: '8px 0', borderTop: '1px solid ' + C.line },
+      toolName: {
+        fontSize: 12.5,
+        fontWeight: 600,
+        fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+        wordBreak: 'break-word',
+      },
+      toolWhat: { marginTop: 3, fontSize: 11.5, lineHeight: '1.55', color: C.dim },
     }
 
     /* ------------------------------------------------------- Markdown 渲染 */
@@ -582,6 +700,12 @@ window.__ModuleLoader__.load({
       const [selected, setSelected] = React.useState(null)
       const [tab, setTab] = React.useState('doc')
       const [doc, setDoc] = React.useState({ status: 'idle', text: '' })
+      const [viewerIndex, setViewerIndex] = React.useState(-1)
+      const [zoom, setZoom] = React.useState(1)
+      const [pan, setPan] = React.useState({ x: 0, y: 0 })
+      const [toolsOpen, setToolsOpen] = React.useState(false)
+      const stageRef = React.useRef(null)
+      const dragRef = React.useRef(null)
 
       async function load() {
         setStatus('loading')
@@ -638,6 +762,53 @@ window.__ModuleLoader__.load({
         }
       }, [lesson && lesson.id])
 
+      const viewing = lesson && viewerIndex >= 0 && lesson.images[viewerIndex] ? lesson.images[viewerIndex] : null
+      const viewingKey = viewing ? viewing.path : ''
+
+      function openViewer(index) {
+        setViewerIndex(index)
+        setZoom(1)
+        setPan({ x: 0, y: 0 })
+      }
+
+      // 看图：Esc 关闭、+/- 缩放、0 复位；滚轮直接缩放（用原生监听才能 preventDefault）
+      React.useEffect(() => {
+        if (!viewingKey) return undefined
+        const onKey = (event) => {
+          if (event.key === 'Escape') setViewerIndex(-1)
+          else if (event.key === '+' || event.key === '=') setZoom((z) => Math.min(6, z * 1.25))
+          else if (event.key === '-') setZoom((z) => Math.max(0.4, z / 1.25))
+          else if (event.key === '0') {
+            setZoom(1)
+            setPan({ x: 0, y: 0 })
+          }
+        }
+        const stage = stageRef.current
+        const onWheel = (event) => {
+          event.preventDefault()
+          setZoom((z) => Math.max(0.4, Math.min(6, z * (event.deltaY < 0 ? 1.12 : 1 / 1.12))))
+        }
+        window.addEventListener('keydown', onKey)
+        if (stage) stage.addEventListener('wheel', onWheel, { passive: false })
+        return () => {
+          window.removeEventListener('keydown', onKey)
+          if (stage) stage.removeEventListener('wheel', onWheel)
+        }
+      }, [viewingKey])
+
+      function onStageDown(event) {
+        if (event.currentTarget.setPointerCapture) event.currentTarget.setPointerCapture(event.pointerId)
+        dragRef.current = { x: event.clientX, y: event.clientY, pan: { x: pan.x, y: pan.y } }
+      }
+      function onStageMove(event) {
+        const drag = dragRef.current
+        if (!drag) return
+        setPan({ x: drag.pan.x + (event.clientX - drag.x), y: drag.pan.y + (event.clientY - drag.y) })
+      }
+      function onStageUp() {
+        dragRef.current = null
+      }
+
       const imageCount = lesson ? lesson.images.length : 0
       const tabs = [
         { id: 'doc', label: t.tabDoc },
@@ -653,6 +824,16 @@ window.__ModuleLoader__.load({
         h('span', { style: S.chip }, catalog ? catalog.root : t.root),
         h('span', { style: S.chip }, t.mode + ' · ' + [t.rule1, t.rule2, t.rule3, t.rule4].join(' / ')),
         h('div', { style: S.spacer }),
+        h(
+          'button',
+          {
+            type: 'button',
+            style: { ...S.btn, marginRight: 8, borderColor: toolsOpen ? C.brand : C.line2 },
+            onClick: () => setToolsOpen((open) => !open),
+            title: t.toolsTitle,
+          },
+          t.tools,
+        ),
         h('button', { type: 'button', style: S.btn, onClick: () => void load() }, t.refresh),
       )
 
@@ -759,16 +940,43 @@ window.__ModuleLoader__.load({
               ? h(
                   'div',
                   { style: S.gallery },
-                  lesson.images.map((img) =>
+                  lesson.images.map((img, index) =>
                     h(
                       'figure',
                       { key: img.path, style: { ...S.card, margin: 0 } },
-                      h('a', { href: fileUrl(img.path), target: '_blank', rel: 'noreferrer' }, h('img', { src: fileUrl(img.path), alt: img.name, style: S.cardImg })),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          onClick: () => openViewer(index),
+                          title: t.zoomIn,
+                          style: {
+                            display: 'block',
+                            width: '100%',
+                            padding: 0,
+                            border: 0,
+                            background: 'transparent',
+                            cursor: 'zoom-in',
+                          },
+                        },
+                        h('img', { src: fileUrl(img.path), alt: img.name, style: S.cardImg }),
+                      ),
                       h(
                         'figcaption',
                         { style: S.cardFoot },
                         h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, img.name),
                         h('span', { style: S.chip }, img.from),
+                        h(
+                          'a',
+                          {
+                            href: fileUrl(img.path),
+                            target: '_blank',
+                            rel: 'noreferrer',
+                            title: t.raw,
+                            style: { color: C.dim, textDecoration: 'none', fontSize: 12, padding: '0 2px' },
+                          },
+                          '↗',
+                        ),
                       ),
                     ),
                   ),
@@ -817,7 +1025,104 @@ window.__ModuleLoader__.load({
         body = h('div', { style: S.body }, aside, h('div', { style: S.main }, content))
       }
 
-      return h('div', { style: S.root }, header, body)
+      const toolsCard = toolsOpen
+        ? h(
+            'div',
+            { style: S.toolsCard },
+            h(
+              'div',
+              { style: S.toolsHead },
+              h('span', { style: S.toolsTitle }, t.toolsTitle + (lesson ? ' · ' + lesson.title : '')),
+              h('button', { type: 'button', style: S.viewerBtn, onClick: () => setToolsOpen(false), title: t.close }, '×'),
+            ),
+            lesson && lesson.tools && lesson.tools.length
+              ? lesson.tools.map((tool) =>
+                  h(
+                    'div',
+                    { key: tool.name, style: S.toolRow },
+                    h('div', { style: S.toolName }, tool.name),
+                    tool.what ? h('div', { style: S.toolWhat }, tool.what) : null,
+                  ),
+                )
+              : h('div', { style: { ...S.toolWhat, paddingTop: 8 } }, t.toolsEmpty + ' — ' + t.toolsHint),
+          )
+        : null
+
+      const viewer = viewing
+        ? h(
+            'div',
+            { style: S.overlay, onClick: () => setViewerIndex(-1) },
+            h(
+              'div',
+              { style: S.viewerBar, onClick: (event) => event.stopPropagation() },
+              h(
+                'button',
+                { type: 'button', style: S.viewerBtn, title: t.zoomOut, onClick: () => setZoom((z) => Math.max(0.4, z / 1.25)) },
+                '−',
+              ),
+              h(
+                'span',
+                { style: { ...S.viewerBtn, cursor: 'default', minWidth: 52, textAlign: 'center' } },
+                Math.round(zoom * 100) + '%',
+              ),
+              h(
+                'button',
+                { type: 'button', style: S.viewerBtn, title: t.zoomIn, onClick: () => setZoom((z) => Math.min(6, z * 1.25)) },
+                '+',
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  style: S.viewerBtn,
+                  onClick: () => {
+                    setZoom(1)
+                    setPan({ x: 0, y: 0 })
+                  },
+                },
+                t.actual,
+              ),
+              h(
+                'a',
+                { href: fileUrl(viewing.path), target: '_blank', rel: 'noreferrer', style: { ...S.viewerBtn, textDecoration: 'none' } },
+                t.raw,
+              ),
+              h('button', { type: 'button', style: S.viewerBtn, onClick: () => setToolsOpen((open) => !open) }, t.tools),
+              h('button', { type: 'button', style: S.viewerBtn, onClick: () => setViewerIndex(-1), title: t.close }, '×'),
+            ),
+            h(
+              'div',
+              {
+                ref: stageRef,
+                style: S.stage,
+                onClick: (event) => event.stopPropagation(),
+                onPointerDown: onStageDown,
+                onPointerMove: onStageMove,
+                onPointerUp: onStageUp,
+                onPointerCancel: onStageUp,
+                onDoubleClick: () => setZoom((z) => (z === 1 ? 2 : 1)),
+              },
+              h('img', {
+                src: fileUrl(viewing.path),
+                alt: viewing.name,
+                draggable: false,
+                style: {
+                  ...S.stageImg,
+                  transform: 'translate3d(' + pan.x + 'px,' + pan.y + 'px,0) scale(' + zoom + ')',
+                },
+              }),
+            ),
+            h(
+              'div',
+              { style: S.viewerCap, onClick: (event) => event.stopPropagation() },
+              h('span', null, viewing.name),
+              h('span', { style: S.chip }, viewing.from),
+              h('span', null, t.viewerHint),
+            ),
+          )
+        : null
+
+      return h('div', { style: S.root }, header, body, toolsCard, viewer)
     }
 
     /* ------------------------------------------------------------- 注册 */

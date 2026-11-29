@@ -63,6 +63,20 @@ async function readLesson(root, dir, seq, title) {
   docs.sort(byName)
   images.sort(byName)
   extras.sort(byName)
+
+  // 这门课用到的工具：课程根目录的 tools.json（数组：{name, what, kind?}）
+  let tools = []
+  try {
+    const parsed = JSON.parse(await readFile(path.join(abs, 'tools.json'), 'utf8'))
+    if (Array.isArray(parsed)) {
+      tools = parsed
+        .filter((item) => item && typeof item.name === 'string')
+        .map((item) => ({ name: item.name, what: String(item.what ?? ''), kind: String(item.kind ?? 'tool') }))
+    }
+  } catch {
+    tools = []
+  }
+
   const st = await stat(abs).catch(() => null)
   return {
     id: dir,
@@ -72,6 +86,7 @@ async function readLesson(root, dir, seq, title) {
     docs,
     images,
     extras,
+    tools,
     folders,
     mtime: st ? st.mtime.toISOString() : null,
   }
