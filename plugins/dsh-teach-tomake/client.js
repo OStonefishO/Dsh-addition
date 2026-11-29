@@ -117,6 +117,8 @@ window.__ModuleLoader__.load({
         trashFiles: '已移除的文件',
         restore: '恢复',
         purge: '永久删除',
+        purgeConfirm: '确定永久删除？',
+        purgeWarn: '这一步不可恢复，文件会从磁盘上真正删掉。只想暂时收起来的话，请点「取消」。',
         backToCourses: '返回课程',
         items: '项',
         trashEmpty: '回收站是空的',
@@ -248,6 +250,8 @@ window.__ModuleLoader__.load({
         trashFiles: 'Removed files',
         restore: 'Restore',
         purge: 'Delete forever',
+        purgeConfirm: 'Delete permanently?',
+        purgeWarn: 'This cannot be undone — the file is removed from disk. Choose Cancel to keep it in the bin.',
         backToCourses: 'Back',
         items: 'items',
         trashEmpty: 'Trash is empty',
@@ -1783,6 +1787,7 @@ function MentorPage(props) {
       const [docEditor, setDocEditor] = React.useState(null)
       const [removeFor, setRemoveFor] = React.useState(null)
       const [undoRemove, setUndoRemove] = React.useState(null)
+      const [purgeFor, setPurgeFor] = React.useState(null)
       const [dropRel, setDropRel] = React.useState('')
       const [dropMode, setDropMode] = React.useState('into')
       const [highlightColor, setHighlightColor] = React.useState('#ffd54a')
@@ -2905,7 +2910,12 @@ function MentorPage(props) {
                     h('button', { type: 'button', style: S.btnSm, onClick: () => void restoreItem(item.id) }, t.restore),
                     h(
                       'button',
-                      { type: 'button', className: 'dm-danger', style: S.btnSm, onClick: () => void purgeItem(item.id) },
+                      {
+                        type: 'button',
+                        className: 'dm-danger',
+                        style: S.btnSm,
+                        onClick: () => setPurgeFor({ kind: 'course', id: item.id, name: item.name }),
+                      },
                       t.purge,
                     ),
                   ),
@@ -2946,7 +2956,12 @@ function MentorPage(props) {
                     h('button', { type: 'button', style: S.btnSm, onClick: () => void restoreFileItem(item.id) }, t.restore),
                     h(
                       'button',
-                      { type: 'button', className: 'dm-danger', style: S.btnSm, onClick: () => void purgeFileItem(item.id) },
+                      {
+                        type: 'button',
+                        className: 'dm-danger',
+                        style: S.btnSm,
+                        onClick: () => setPurgeFor({ kind: 'file', id: item.id, name: item.name }),
+                      },
                       t.purge,
                     ),
                   ),
@@ -3948,6 +3963,42 @@ function MentorPage(props) {
             ),
           )
         : null
+      const purgeModal = purgeFor
+        ? h(
+            'div',
+            { style: S.modalWrap, onMouseDown: () => setPurgeFor(null) },
+            h(
+              'div',
+              { style: S.modal, onMouseDown: (event) => event.stopPropagation() },
+              h('div', { style: S.modalTitle }, t.purgeConfirm),
+              h(
+                'div',
+                { style: { ...S.modalBody, lineHeight: 1.7 } },
+                h('div', { style: { marginBottom: 6 } }, purgeFor.name),
+                h('div', { style: { color: C.dim, fontSize: 11.5 } }, t.purgeWarn),
+              ),
+              h(
+                'div',
+                { style: S.modalActions },
+                h('button', { type: 'button', style: S.btn, onClick: () => setPurgeFor(null) }, t.cancel),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    style: { ...S.primaryBtn, background: C.err, borderColor: C.err },
+                    onClick: async () => {
+                      const target = purgeFor
+                      setPurgeFor(null)
+                      if (target.kind === 'course') await purgeItem(target.id)
+                      else await purgeFileItem(target.id)
+                    },
+                  },
+                  t.purge,
+                ),
+              ),
+            ),
+          )
+        : null
       const removeModal = removeFor
         ? h(
             'div',
@@ -4022,6 +4073,7 @@ function MentorPage(props) {
         newLessonModal,
         docModal,
         removeModal,
+        purgeModal,
         menuNode,
         undoBar,
         viewer,
