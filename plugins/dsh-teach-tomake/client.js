@@ -98,6 +98,10 @@ window.__ModuleLoader__.load({
         noCourse: '还没有课程',
         searchPlaceholder: '搜索课程 / 文件 / 内容',
         searchEmpty: '没有匹配的内容',
+        scopeLabel: '筛选',
+        scopeTitle: '课程',
+        scopeFile: '文件',
+        scopeDoc: '内容',
         folderTitle: '新建文件夹',
         folderPlaceholder: '文件夹名，例如 引擎教程',
         create: '创建',
@@ -198,6 +202,10 @@ window.__ModuleLoader__.load({
         noCourse: 'No courses yet',
         searchPlaceholder: 'Search courses / files / text',
         searchEmpty: 'No matches',
+        scopeLabel: 'Filter',
+        scopeTitle: 'Courses',
+        scopeFile: 'Files',
+        scopeDoc: 'Content',
         folderTitle: 'New folder',
         folderPlaceholder: 'Folder name, e.g. engine-notes',
         create: 'Create',
@@ -334,12 +342,12 @@ window.__ModuleLoader__.load({
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        height: 28,
-        padding: '0 12px',
+        height: 26,
+        padding: '0 11px',
         fontSize: 12,
         lineHeight: '1',
         whiteSpace: 'nowrap',
-        borderRadius: 8,
+        borderRadius: 9,
         border: '1px solid ' + C.line2,
         background: C.layer1,
         color: C.text,
@@ -351,8 +359,8 @@ window.__ModuleLoader__.load({
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        height: 22,
-        padding: '0 8px',
+        height: 20,
+        padding: '0 7px',
         fontSize: 11,
         lineHeight: '1',
         whiteSpace: 'nowrap',
@@ -368,12 +376,12 @@ window.__ModuleLoader__.load({
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        width: 28,
-        height: 28,
+        width: 26,
+        height: 26,
         padding: 0,
         fontSize: 13,
         lineHeight: '1',
-        borderRadius: 8,
+        borderRadius: 9,
         border: '1px solid ' + C.line2,
         background: C.layer1,
         color: C.dim,
@@ -411,6 +419,18 @@ window.__ModuleLoader__.load({
         font: 'inherit',
       }),
       rowSeq: { fontSize: 11, color: C.dim, fontVariantNumeric: 'tabular-nums' },
+      chipToggle: (on) => ({
+        height: 18,
+        padding: '0 7px',
+        fontSize: 11,
+        lineHeight: '18px',
+        borderRadius: 999,
+        border: '1px solid transparent',
+        background: on ? 'rgba(58,160,255,0.16)' : 'transparent',
+        color: on ? C.brand : C.dim,
+        cursor: 'pointer',
+        font: 'inherit',
+      }),
       treeRow: (active) => ({
         display: 'flex',
         alignItems: 'center',
@@ -444,7 +464,7 @@ window.__ModuleLoader__.load({
         fontSize: 12.5,
         cursor: 'pointer',
       },
-      treeMeta: { marginLeft: 6, fontSize: 10, color: C.dim, fontVariantNumeric: 'tabular-nums' },
+      treeMeta: { marginLeft: 6, fontSize: 10.5, color: C.dim, fontVariantNumeric: 'tabular-nums' },
       treeBtn: {
         flex: '0 0 auto',
         width: 20,
@@ -462,10 +482,10 @@ window.__ModuleLoader__.load({
       searchIcon: { position: 'absolute', left: 9, top: 7, fontSize: 11, opacity: 0.6, pointerEvents: 'none' },
       searchInput: {
         width: '100%',
-        height: 28,
+        height: 26,
         padding: '0 24px 0 26px',
         fontSize: 12,
-        borderRadius: 8,
+        borderRadius: 9,
         border: '1px solid ' + C.line2,
         background: C.layer1,
         color: C.text,
@@ -784,10 +804,10 @@ window.__ModuleLoader__.load({
       input: {
         flex: 1,
         minWidth: 0,
-        height: 28,
+        height: 26,
         fontSize: 12,
         padding: '0 9px',
-        borderRadius: 8,
+        borderRadius: 9,
         border: '1px solid ' + C.line2,
         background: C.layer2,
         color: C.text,
@@ -821,12 +841,12 @@ window.__ModuleLoader__.load({
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
-        height: 28,
-        padding: '0 14px',
+        height: 26,
+        padding: '0 13px',
         fontSize: 12,
         lineHeight: '1',
         whiteSpace: 'nowrap',
-        borderRadius: 8,
+        borderRadius: 9,
         border: '1px solid ' + C.brand,
         background: C.brand,
         color: C.bg,
@@ -1316,6 +1336,7 @@ function renderInline(text, base) {
       const [query, setQuery] = React.useState('')
       const [hits, setHits] = React.useState(null)
       const [hitsOpen, setHitsOpen] = React.useState(false)
+      const [scopes, setScopes] = React.useState({ title: true, file: true, doc: true })
       const [dragRel, setDragRel] = React.useState('')
       const [dropRel, setDropRel] = React.useState('')
       const [highlightColor, setHighlightColor] = React.useState('#ffd54a')
@@ -1434,7 +1455,8 @@ function renderInline(text, base) {
         }
         const timer = setTimeout(async () => {
           try {
-            const res = await fetch('/teach/api/search?q=' + encodeURIComponent(text), { cache: 'no-store' })
+            const active = ['title', 'file', 'doc'].filter((key) => scopes[key]).join(',')
+            const res = await fetch('/teach/api/search?q=' + encodeURIComponent(text) + '&scope=' + active, { cache: 'no-store' })
             if (!res.ok) throw new Error('HTTP ' + res.status)
             const json = await res.json()
             setHits(Array.isArray(json.hits) ? json.hits : [])
@@ -1445,7 +1467,7 @@ function renderInline(text, base) {
           }
         }, 240)
         return () => clearTimeout(timer)
-      }, [query])
+      }, [query, scopes])
 
       async function loadToolbox() {
         try {
@@ -1985,82 +2007,110 @@ function renderInline(text, base) {
         )
         let content = null
 
+        const scopeChip = (key, label) =>
+          h(
+            'button',
+            {
+              key,
+              type: 'button',
+              style: S.chipToggle(scopes[key]),
+              onClick: () =>
+                setScopes((prev) => {
+                  const next = { ...prev, [key]: !prev[key] }
+                  if (!next.title && !next.file && !next.doc) return prev
+                  return next
+                }),
+            },
+            label,
+          )
+
         const searchBox = h(
           'div',
-          { style: { position: 'relative', width: 232, marginLeft: 'auto' } },
-          h('span', { style: S.searchIcon }, Ic.search(13)),
-          h('input', {
-            value: query,
-            placeholder: t.searchPlaceholder,
-            style: S.searchInput,
-            onChange: (event) => {
-              setQuery(event.target.value)
-              setHitsOpen(true)
-            },
-            onKeyDown: (event) => {
-              if (event.key === 'Escape') {
-                setQuery('')
-                setHitsOpen(false)
-                setActiveHit(null)
-                return
-              }
-              // 回车 = 跳到第一条命中
-              if (event.key === 'Enter' && hits && hits.length) {
-                const hit = hits[0]
-                setTrashView(false)
-                setSelected(hit.rel)
-                setTab(/\.(png|jpe?g|gif|webp)$/i.test(hit.file || '') ? 'images' : 'doc')
-                setHitsOpen(false)
-                setActiveHit(hit)
-              }
-            },
-          }),
-          query
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  style: S.searchClear,
-                  onClick: () => {
-                    setQuery('')
-                    setHitsOpen(false)
-                    setActiveHit(null)
+          { style: { marginLeft: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 } },
+          h(
+            'div',
+            { style: { display: 'flex', gap: 4, alignItems: 'center' } },
+            h('span', { style: { fontSize: 11, color: C.dim, marginRight: 4, lineHeight: '18px' } }, t.scopeLabel),
+            scopeChip('title', t.scopeTitle),
+            scopeChip('file', t.scopeFile),
+            scopeChip('doc', t.scopeDoc),
+          ),
+          h(
+            'div',
+            { style: { position: 'relative', width: 232 } },
+            h('span', { style: S.searchIcon }, Ic.search(13)),
+            h('input', {
+              value: query,
+              placeholder: t.searchPlaceholder,
+              style: S.searchInput,
+              onChange: (event) => {
+                setQuery(event.target.value)
+                setHitsOpen(true)
+              },
+              onKeyDown: (event) => {
+                if (event.key === 'Escape') {
+                  setQuery('')
+                  setHitsOpen(false)
+                  setActiveHit(null)
+                  return
+                }
+                if (event.key === 'Enter' && hits && hits.length) {
+                  const hit = hits[0]
+                  setTrashView(false)
+                  setSelected(hit.rel)
+                  setTab(/\.(png|jpe?g|gif|webp)$/i.test(hit.file || '') ? 'images' : 'doc')
+                  setHitsOpen(false)
+                  setActiveHit(hit)
+                }
+              },
+            }),
+            query
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    style: S.searchClear,
+                    onClick: () => {
+                      setQuery('')
+                      setHitsOpen(false)
+                      setActiveHit(null)
+                    },
                   },
-                },
-                Ic.close(11),
-              )
-            : null,
-          hits && hitsOpen
-            ? h(
-                'div',
-                { style: S.searchPop },
-                hits.length
-                  ? hits.map((hit, index) =>
-                      h(
-                        'button',
-                        {
-                          key: hit.rel + '|' + hit.file + '|' + index,
-                          type: 'button',
-                          style: S.searchRow,
-                          onClick: () => {
-                            setTrashView(false)
-                            setSelected(hit.rel)
-                            setTab(/\.(png|jpe?g|gif|webp)$/i.test(hit.file || '') ? 'images' : 'doc')
-                            setHitsOpen(false)
-                            setActiveHit(hit)
-                          },
-                        },
-                        h('div', { style: { fontSize: 12.5, fontWeight: 550, color: C.text } }, hit.title),
+                  Ic.close(11),
+                )
+              : null,
+            hits && hitsOpen
+              ? h(
+                  'div',
+                  { style: S.searchPop },
+                  hits.length
+                    ? hits.map((hit, index) =>
                         h(
-                          'div',
-                          { style: { ...S.toolWhat, marginTop: 2, whiteSpace: 'normal' } },
-                          hit.kind === 'doc' ? hit.snippet : hit.file || hit.snippet,
+                          'button',
+                          {
+                            key: hit.rel + '|' + hit.file + '|' + index,
+                            type: 'button',
+                            style: S.searchRow,
+                            onClick: () => {
+                              setTrashView(false)
+                              setSelected(hit.rel)
+                              setTab(/\.(png|jpe?g|gif|webp)$/i.test(hit.file || '') ? 'images' : 'doc')
+                              setHitsOpen(false)
+                              setActiveHit(hit)
+                            },
+                          },
+                          h('div', { style: { fontSize: 12, fontWeight: 550, color: C.text } }, hit.title),
+                          h(
+                            'div',
+                            { style: { ...S.toolWhat, marginTop: 2, whiteSpace: 'normal' } },
+                            hit.kind === 'doc' ? hit.snippet : hit.file || hit.snippet,
+                          ),
                         ),
-                      ),
-                    )
-                  : h('div', { style: { ...S.toolWhat, padding: 10 } }, t.searchEmpty),
-              )
-            : null,
+                      )
+                    : h('div', { style: { ...S.toolWhat, padding: 10 } }, t.searchEmpty),
+                )
+              : null,
+          ),
         )
 
         const trashPane = h(
@@ -2104,7 +2154,7 @@ function renderInline(text, base) {
                     h('button', { type: 'button', style: S.btnSm, onClick: () => void restoreItem(item.id) }, t.restore),
                     h(
                       'button',
-                      { type: 'button', style: { ...S.btnSm, borderColor: C.warn, color: C.warn }, onClick: () => void purgeItem(item.id) },
+                      { type: 'button', className: 'dm-danger', style: S.btnSm, onClick: () => void purgeItem(item.id) },
                       t.purge,
                     ),
                   ),
@@ -2691,9 +2741,15 @@ function renderInline(text, base) {
           )
         : null
 
+      const dangerCss =
+        '.dm-danger{color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-border-l2);background:transparent;' +
+        'transition:color .12s,border-color .12s,background .12s}' +
+        '.dm-danger:hover{color:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-primary);background:rgba(255,92,92,0.10)}'
+
       return h(
         'div',
         { style: S.root },
+        h('style', null, dangerCss),
         header,
         body,
         toolsCard,

@@ -154,23 +154,29 @@ async function freePath(target) {
 const SEARCH_MAX_BYTES = 200 * 1024
 
 /** 按标题 / 文件名 / 正文搜课程，返回命中片段（最多 40 条）。 */
-async function searchCourses(root, query) {
+async function searchCourses(root, query, scopes) {
   const needle = String(query ?? '').trim().toLowerCase()
   if (!needle) return []
+  const want = {
+    title: !scopes || scopes.title !== false,
+    file: !scopes || scopes.file !== false,
+    doc: !scopes || scopes.doc !== false,
+  }
+  if (!want.title && !want.file && !want.doc) return []
   const lessons = flattenTree(await listTree(root))
   const hits = []
   for (const lesson of lessons) {
     if (hits.length >= 40) break
-    if (lesson.title.toLowerCase().includes(needle) || lesson.dir.toLowerCase().includes(needle)) {
+    if (want.title && (lesson.title.toLowerCase().includes(needle) || lesson.dir.toLowerCase().includes(needle))) {
       hits.push({ rel: lesson.dir, title: lesson.title, seq: lesson.seq, kind: 'title', file: '', snippet: lesson.dir })
     }
-    for (const file of [...lesson.docs, ...lesson.images, ...lesson.extras]) {
+    for (const file of want.file ? [...lesson.docs, ...lesson.images, ...lesson.extras] : []) {
       if (hits.length >= 40) break
       if (file.name.toLowerCase().includes(needle)) {
         hits.push({ rel: lesson.dir, title: lesson.title, seq: lesson.seq, kind: 'file', file: file.path, snippet: file.name })
       }
     }
-    for (const doc of lesson.docs) {
+    for (const doc of want.doc ? lesson.docs : []) {
       if (hits.length >= 40) break
       if (!/\.(md|txt)$/i.test(doc.name)) continue
       let text = ''
@@ -636,7 +642,10 @@ export function apply(ctx, config = {}) {
 
       if (req.method === 'GET' && pathname === '/teach/api/search') {
         const q = url.searchParams.get('q') ?? ''
-        sendJson(res, 200, { ok: true, query: q, hits: await searchCourses(root, q) })
+        const scopeParam = url.searchParams.get('scope') ?? ''
+        const wanted = scopeParam ? new Set(scopeParam.split(',').map((item) => item.trim())) : null
+        const scopes = wanted ? { title: wanted.has('title'), file: wanted.has('file'), doc: wanted.has('doc') } : null
+        sendJson(res, 200, { ok: true, query: q, hits: await searchCourses(root, q, scopes) })
         return
       }
 
