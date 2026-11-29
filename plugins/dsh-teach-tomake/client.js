@@ -1301,7 +1301,36 @@ function renderInline(text, base) {
     }
 
     /* ------------------------------------------------------------ 页面主体 */
-    function MentorPage(props) {
+    /** 渲染兜底：出错时把错误显示出来，而不是整页空白 */
+class PanelBoundary extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = { error: null }
+  }
+  static getDerivedStateFromError(error) {
+    return { error }
+  }
+  componentDidCatch(error, info) {
+    console.warn('[dsh-teach-tomake] panel crashed', error, info)
+  }
+  render() {
+    if (this.state.error) {
+      const err = this.state.error
+      return h(
+        'div',
+        { style: { padding: '24px 26px', color: '#ffb4b4', fontSize: 12.5, lineHeight: 1.6, whiteSpace: 'pre-wrap' } },
+        h('div', { style: { fontSize: 14, fontWeight: 600, marginBottom: 8 } }, '面板渲染出错'),
+        String((err && err.stack) || err),
+      )
+    }
+    return this.props.children
+  }
+}
+
+function GuardedPanel(props) {
+  return h(PanelBoundary, null, h(MentorPage, props))
+}
+function MentorPage(props) {
       const openSession = (props && props.openSession) || (() => {})
       const lang = useLang()
       const modeOn = useMode()
@@ -1490,9 +1519,10 @@ function renderInline(text, base) {
 
       // 看图时的快捷键：+ / - / 0 / ← → / Esc
       React.useEffect(() => {
-        if (viewingIndex < 0) return undefined
+        if (viewerIndex < 0) return undefined
         const onKey = (event) => {
-          const images = (lesson && lesson.images) || []
+          const shown = ((catalog && catalog.lessons) || []).find((item) => item.id === selected)
+          const images = (shown && shown.images) || []
           if (event.key === 'Escape') setViewerIndex(-1)
           else if (event.key === '+' || event.key === '=') setZoom((z) => Math.min(8, z * 1.25))
           else if (event.key === '-' || event.key === '_') setZoom((z) => Math.max(0.4, z / 1.25))
@@ -1512,7 +1542,7 @@ function renderInline(text, base) {
         }
         window.addEventListener('keydown', onKey)
         return () => window.removeEventListener('keydown', onKey)
-      }, [viewingIndex, lesson])
+      }, [viewerIndex, selected, catalog])
       React.useEffect(() => {
         const text = query.trim()
         if (!text) {
@@ -2928,7 +2958,7 @@ function renderInline(text, base) {
         ctx.slots.register({ name: 'conversation.composer.dock', id: 'dev-mentor-pill', order: 30 }, MentorPill),
       )
 
-      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL }, () => h(MentorPage, { openSession })))
+      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL }, () => h(GuardedPanel, { openSession })))
     }
 
     return { inject: ['slots'], apply }
