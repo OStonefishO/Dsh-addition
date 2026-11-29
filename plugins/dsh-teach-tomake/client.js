@@ -99,6 +99,8 @@ window.__ModuleLoader__.load({
         editCourse: '手动修改课程',
         editCourseOn: '退出手动修改',
         addDoc: '＋ 新建教程',
+        importFile: '＋ 导入文件（md / txt）',
+        importFolder: '↗ 导入目录',
         addImage: '＋ 添加成品图',
         addFolder: '＋ 添加工程目录',
         addFileHint: '只能选文件；目录请用下面那个按钮',
@@ -121,6 +123,7 @@ window.__ModuleLoader__.load({
         searchPlaceholder: '搜索课程 / 文件 / 内容',
         searchEmpty: '没有匹配的内容',
         scopeLabel: '筛选',
+        scopeHint: '搜索范围：课程（全库）/ 文件 / 内容，点开可切换',
         searchPlaceholderOne: '只在当前课程里搜索',
         scopeTitle: '课程',
         scopeFile: '文件',
@@ -226,6 +229,8 @@ window.__ModuleLoader__.load({
         editCourse: 'Edit course',
         editCourseOn: 'Exit editing',
         addDoc: '＋ New doc',
+        importFile: '＋ Import file (md / txt)',
+        importFolder: '↗ Import folder',
         addImage: '＋ Add image',
         addFolder: '＋ Add folder',
         addFileHint: 'files only; use the folder button below',
@@ -248,6 +253,7 @@ window.__ModuleLoader__.load({
         searchPlaceholder: 'Search courses / files / text',
         searchEmpty: 'No matches',
         scopeLabel: 'Filter',
+        scopeHint: 'Search scope: courses / files / content',
         searchPlaceholderOne: 'Search this course only',
         scopeTitle: 'Courses',
         scopeFile: 'Files',
@@ -1413,6 +1419,7 @@ function MentorPage(props) {
       const [hits, setHits] = React.useState(null)
       const [hitsOpen, setHitsOpen] = React.useState(false)
       const [scopes, setScopes] = React.useState({ title: true, file: true, doc: true })
+      const [filterOpen, setFilterOpen] = React.useState(false)
       const [dragRel, setDragRel] = React.useState('')
       const [editMode, setEditMode] = React.useState(false)
       const [menu, setMenu] = React.useState(null)
@@ -1552,10 +1559,11 @@ function MentorPage(props) {
 
       async function addLessonItem(kind) {
         if (!lesson) return
-        if (kind === 'image' || kind === 'file') {
-          const picked = await pickFile()
+        if (kind === 'image' || kind === 'import' || kind === 'importFolder') {
+          const picked = kind === 'importFolder' ? await pickPath('dir') : await pickPath('file')
           if (!picked) return
-          await op('lesson/add', { lesson: lesson.id, kind: kind === 'file' ? 'folder' : 'image', source: picked })
+          const apiKind = kind === 'image' ? 'image' : kind === 'importFolder' ? 'folder' : 'doc'
+          await op('lesson/add', { lesson: lesson.id, kind: apiKind, source: picked })
           await load()
           return
         }
@@ -1563,12 +1571,12 @@ function MentorPage(props) {
         await load()
       }
 
-      async function pickFile() {
+      async function pickPath(kind) {
         try {
           const res = await fetch('/teach/api/pick', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ kind: 'file' }),
+            body: JSON.stringify({ kind: kind === 'dir' ? 'dir' : 'file' }),
           })
           const json = await res.json()
           return json && json.ok ? json.path : ''
@@ -2307,7 +2315,17 @@ function MentorPage(props) {
             {
               key,
               type: 'button',
-              style: S.chipToggle(scopes[key]),
+              style: {
+                ...S.chipToggle(scopes[key]),
+                width: '100%',
+                height: 26,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                whiteSpace: 'nowrap',
+                padding: '0 10px',
+                fontSize: 11.5,
+              },
               onClick: () =>
                 setScopes((prev) => {
                   const next = { ...prev, [key]: !prev[key] }
@@ -2315,12 +2333,16 @@ function MentorPage(props) {
                   return next
                 }),
             },
-            label,
+            h('span', { style: { flex: 1, textAlign: 'left' } }, label),
+            scopes[key] ? h('span', { style: { color: C.brand } }, '✓') : null,
           )
 
+        const activeScopes = ['title', 'file', 'doc'].filter((key) => scopes[key]).length
+
+        // 一行装下：手动修改课程 + 筛选（点开才展开三个选项） + 搜索框
         const searchBox = h(
           'div',
-          { style: { marginLeft: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 } },
+          { style: { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 } },
           h(
             'button',
             {
@@ -2338,11 +2360,51 @@ function MentorPage(props) {
           ),
           h(
             'div',
-            { style: { display: 'flex', gap: 4, alignItems: 'center' } },
-            h('span', { style: { fontSize: 11, color: C.dim, marginRight: 4, lineHeight: '18px' } }, t.scopeLabel),
-            scopeChip('title', t.scopeTitle),
-            scopeChip('file', t.scopeFile),
-            scopeChip('doc', t.scopeDoc),
+            { style: { position: 'relative' } },
+            h(
+              'button',
+              {
+                type: 'button',
+                style: {
+                  ...S.chipToggle(activeScopes < 3 || filterOpen),
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  height: 24,
+                  padding: '0 10px',
+                },
+                title: t.scopeHint,
+                onClick: () => setFilterOpen((open) => !open),
+              },
+              t.scopeLabel + (activeScopes < 3 ? ' · ' + activeScopes : ''),
+              h('span', { style: { display: 'block', transform: filterOpen ? 'rotate(90deg)' : 'none', transition: 'transform .12s' } }, Ic.chevron(10)),
+            ),
+            filterOpen
+              ? h(
+                  'div',
+                  {
+                    style: {
+                      position: 'absolute',
+                      top: 30,
+                      left: 0,
+                      zIndex: 45,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                      width: 136,
+                      padding: 6,
+                      borderRadius: 10,
+                      border: '1px solid ' + C.line2,
+                      background: C.layer1,
+                      boxShadow: '0 14px 34px rgba(0,0,0,0.45)',
+                    },
+                    onMouseDown: (event) => event.stopPropagation(),
+                  },
+                  scopeChip('title', t.scopeTitle),
+                  scopeChip('file', t.scopeFile),
+                  scopeChip('doc', t.scopeDoc),
+                )
+              : null,
           ),
           h(
             'div',
@@ -2421,6 +2483,7 @@ function MentorPage(props) {
               : null,
           ),
         )
+
 
         const trashPane = h(
           'div',
@@ -2557,6 +2620,11 @@ function MentorPage(props) {
                         { key: 'adddoc', type: 'button', style: S.btnSm, onClick: () => void addLessonItem('doc') },
                         t.addDoc,
                       ),
+                      h(
+                        'button',
+                        { key: 'importdoc', type: 'button', style: S.btnSm, onClick: () => void addLessonItem('import') },
+                        t.importFile,
+                      ),
                       ...lesson.docs.map((entry) =>
                         h(
                           'span',
@@ -2601,6 +2669,11 @@ function MentorPage(props) {
                           'button',
                           { key: 'addfolder', type: 'button', style: S.btnSm, onClick: () => void addLessonItem('folder') },
                           t.addFolder,
+                        ),
+                        h(
+                          'button',
+                          { key: 'importfolder', type: 'button', style: S.btnSm, onClick: () => void addLessonItem('importFolder') },
+                          t.importFolder,
                         ),
                       ],
               )
