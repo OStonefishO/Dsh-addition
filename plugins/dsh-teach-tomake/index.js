@@ -175,7 +175,7 @@ async function freePath(target) {
 const SEARCH_MAX_BYTES = 200 * 1024
 
 /** 按标题 / 文件名 / 正文搜课程，返回命中片段（最多 40 条）。 */
-async function searchCourses(root, query, scopes) {
+async function searchCourses(root, query, scopes, only) {
   const needle = String(query ?? '').trim().toLowerCase()
   if (!needle) return []
   const want = {
@@ -184,7 +184,9 @@ async function searchCourses(root, query, scopes) {
     doc: !scopes || scopes.doc !== false,
   }
   if (!want.title && !want.file && !want.doc) return []
-  const lessons = flattenTree(await listTree(root))
+  let lessons = flattenTree(await listTree(root))
+  const onlyRel = String(only ?? '').trim()
+  if (onlyRel) lessons = lessons.filter((lesson) => lesson.dir === onlyRel)
   const hits = []
   for (const lesson of lessons) {
     if (hits.length >= 40) break
@@ -666,7 +668,8 @@ export function apply(ctx, config = {}) {
         const scopeParam = url.searchParams.get('scope') ?? ''
         const wanted = scopeParam ? new Set(scopeParam.split(',').map((item) => item.trim())) : null
         const scopes = wanted ? { title: wanted.has('title'), file: wanted.has('file'), doc: wanted.has('doc') } : null
-        sendJson(res, 200, { ok: true, query: q, hits: await searchCourses(root, q, scopes) })
+        const onlyRel = url.searchParams.get('only') ?? ''
+        sendJson(res, 200, { ok: true, query: q, only: onlyRel, hits: await searchCourses(root, q, scopes, onlyRel) })
         return
       }
 

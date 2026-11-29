@@ -99,6 +99,7 @@ window.__ModuleLoader__.load({
         searchPlaceholder: '搜索课程 / 文件 / 内容',
         searchEmpty: '没有匹配的内容',
         scopeLabel: '筛选',
+        searchPlaceholderOne: '只在当前课程里搜索',
         scopeTitle: '课程',
         scopeFile: '文件',
         scopeDoc: '内容',
@@ -203,6 +204,7 @@ window.__ModuleLoader__.load({
         searchPlaceholder: 'Search courses / files / text',
         searchEmpty: 'No matches',
         scopeLabel: 'Filter',
+        searchPlaceholderOne: 'Search this course only',
         scopeTitle: 'Courses',
         scopeFile: 'Files',
         scopeDoc: 'Content',
@@ -517,8 +519,9 @@ window.__ModuleLoader__.load({
         top: 34,
         right: 0,
         width: 360,
-        maxHeight: 320,
+        maxHeight: 240,
         overflowY: 'auto',
+        overscrollBehavior: 'contain',
         background: C.layer1,
         border: '1px solid ' + C.line2,
         borderRadius: 10,
@@ -1493,7 +1496,11 @@ function renderInline(text, base) {
         const timer = setTimeout(async () => {
           try {
             const active = ['title', 'file', 'doc'].filter((key) => scopes[key]).join(',')
-            const res = await fetch('/teach/api/search?q=' + encodeURIComponent(text) + '&scope=' + active, { cache: 'no-store' })
+            const only = scopes.title ? '' : selected || ''
+            const res = await fetch(
+              '/teach/api/search?q=' + encodeURIComponent(text) + '&scope=' + active + '&only=' + encodeURIComponent(only),
+              { cache: 'no-store' },
+            )
             if (!res.ok) throw new Error('HTTP ' + res.status)
             const json = await res.json()
             setHits(Array.isArray(json.hits) ? json.hits : [])
@@ -1504,7 +1511,7 @@ function renderInline(text, base) {
           }
         }, 240)
         return () => clearTimeout(timer)
-      }, [query, scopes])
+      }, [query, scopes, selected])
 
       async function loadToolbox() {
         try {
@@ -2096,7 +2103,7 @@ function renderInline(text, base) {
             h('span', { style: S.searchIcon }, Ic.search(13)),
             h('input', {
               value: query,
-              placeholder: t.searchPlaceholder,
+              placeholder: scopes.title ? t.searchPlaceholder : t.searchPlaceholderOne,
               style: S.searchInput,
               onChange: (event) => {
                 setQuery(event.target.value)
