@@ -111,6 +111,7 @@ window.__ModuleLoader__.load({
         moveTo: '移动到…',
         deleteItem: '删除（进回收站）',
         trash: '回收站',
+        trashFiles: '已移除的文件',
         restore: '恢复',
         purge: '永久删除',
         backToCourses: '返回课程',
@@ -237,6 +238,7 @@ window.__ModuleLoader__.load({
         moveTo: 'Move to…',
         deleteItem: 'Delete (to trash)',
         trash: 'Trash',
+        trashFiles: 'Removed files',
         restore: 'Restore',
         purge: 'Delete forever',
         backToCourses: 'Back',
@@ -1575,6 +1577,25 @@ function MentorPage(props) {
         }
       }
 
+      const docRef = React.useRef(null)
+
+      /** 往光标处插一段 markdown（有选中就把选中内容包进 before/after） */
+      function insertSnippet(before, after, holder) {
+        if (!docEditor) return
+        const el = docRef.current
+        const text = docEditor.text
+        const start = el && typeof el.selectionStart === 'number' ? el.selectionStart : text.length
+        const end = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : start
+        const chosen = text.slice(start, end) || holder || ''
+        const next = text.slice(0, start) + before + chosen + after + text.slice(end)
+        setDocEditor({ ...docEditor, text: next })
+        requestAnimationFrame(() => {
+          if (!el) return
+          el.focus()
+          const pos = start + before.length + chosen.length
+          el.setSelectionRange(pos, pos)
+        })
+      }
       async function saveDoc() {
         if (!docEditor) return
         const out = await op('lesson/writeDoc', { path: docEditor.path, content: docEditor.text })
@@ -1598,6 +1619,15 @@ function MentorPage(props) {
         }
       }
 
+      async function restoreFileItem(id) {
+        await op('lesson/restoreFile', { id })
+        await load()
+      }
+
+      async function purgeFileItem(id) {
+        await op('lesson/purgeFile', { id })
+        await load()
+      }
       async function undoLatest() {
         if (!undoRemove) return
         await op('lesson/restoreFile', { id: undoRemove.id })
@@ -2442,8 +2472,49 @@ function MentorPage(props) {
             : h('div', { style: { ...S.toolWhat, padding: '20px 4px' } }, t.trashEmpty),
         )
 
+        const trashFiles = (catalog && catalog.trashFiles) || []
+
+        const fileTrashPane = trashFiles.length
+          ? h(
+              'div',
+              { style: { marginTop: 18 } },
+              h('div', { style: { ...S.asideHead, paddingLeft: 0, marginBottom: 8 } }, t.trashFiles + ' · ' + trashFiles.length),
+              h(
+                'div',
+                { style: { border: '1px solid ' + C.line, borderRadius: 10, overflow: 'hidden' } },
+                trashFiles.map((item, index) =>
+                  h(
+                    'div',
+                    {
+                      key: item.id,
+                      style: {
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12,
+                        padding: '8px 12px',
+                        borderTop: index ? '1px solid ' + C.line : 'none',
+                      },
+                    },
+                    h(
+                      'div',
+                      { style: { flex: 1, minWidth: 0 } },
+                      h('div', { style: { fontSize: 12.5, fontWeight: 550 } }, item.name),
+                      h('div', { style: { ...S.toolWhat, marginTop: 2, wordBreak: 'break-all' } }, item.orig + ' · ' + new Date(item.deletedAt).toLocaleString()),
+                    ),
+                    h('button', { type: 'button', style: S.btnSm, onClick: () => void restoreFileItem(item.id) }, t.restore),
+                    h(
+                      'button',
+                      { type: 'button', className: 'dm-danger', style: S.btnSm, onClick: () => void purgeFileItem(item.id) },
+                      t.purge,
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : null
+
         if (trashView) {
-          content = trashPane
+          content = h('div', null, trashPane, fileTrashPane)
         } else if (lesson) {
           const head = h(
             'div',
@@ -2554,7 +2625,7 @@ function MentorPage(props) {
                   lesson.images.map((img, index) =>
                     h(
                       'figure',
-                      { key: img.path, style: { ...S.card, margin: 0 } },
+                      { key: img.path, style: { ...S.card, margin: 0, position: 'relative' } },
                       editMode
                         ? h(
                             'button',
@@ -2582,7 +2653,7 @@ function MentorPage(props) {
                                 void askRemove({ path: img.path, name: img.name })
                               },
                             },
-                            Ic.close(12),
+                            Ic.trash(12),
                           )
                         : null,
                       h(
@@ -3267,35 +3338,95 @@ function MentorPage(props) {
             { style: S.modalWrap, onMouseDown: () => setDocEditor(null) },
             h(
               'div',
-              { style: { ...S.modal, width: 820 }, onMouseDown: (event) => event.stopPropagation() },
-              h('div', { style: { ...S.toolsHead } }, h('span', { style: S.toolsTitle }, docEditor.name)),
-              h('textarea', {
-                value: docEditor.text,
-                style: {
-                  width: '100%',
-                  minHeight: 380,
-                  marginBottom: 12,
-                  padding: 12,
-                  borderRadius: 10,
-                  border: '1px solid ' + C.line2,
-                  background: C.layer2,
-                  color: C.text,
-                  font: '13px/1.7 Consolas, "Microsoft YaHei", monospace',
-                  resize: 'vertical',
+              {
+                style: { ...S.modal, width: 1040, maxWidth: '94%' },
+                onMouseDown: (event) => event.stopPropagation(),
+                onKeyDown: (event) => {
+                  if (event.key === 'Escape') setDocEditor(null)
+                  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+                    event.preventDefault()
+                    void saveDoc()
+                  }
                 },
-                onChange: (event) => setDocEditor({ ...docEditor, text: event.target.value }),
-              }),
-              opError ? h('div', { style: { ...S.errBox, marginBottom: 10 } }, opError) : null,
+              },
               h(
                 'div',
-                { style: S.modalActions },
-                h('button', { type: 'button', style: S.btn, onClick: () => setDocEditor(null) }, t.cancel),
-                h('button', { type: 'button', style: S.primaryBtn, onClick: () => void saveDoc() }, t.save),
+                { style: { ...S.toolsHead, marginBottom: 10 } },
+                h('span', { style: S.toolsTitle }, '✎ ' + docEditor.name),
+                h(
+                  'span',
+                  { style: { fontSize: 11, color: C.dim, marginRight: 'auto', marginLeft: 10 } },
+                  docEditor.text.length + ' 字符 · 右栏是实时预览',
+                ),
+                h('button', { type: 'button', style: S.btnSm, onClick: () => setDocEditor(null) }, t.cancel),
+                h('button', { type: 'button', style: S.primaryBtn, onClick: () => void saveDoc() }, t.save + ' (Ctrl+S)'),
               ),
+              h(
+                'div',
+                { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
+                ...[
+                  ['H1', '标题', '# ', '', '标题'],
+                  ['H2', '小标题', '## ', '', '小标题'],
+                  ['B', '粗体', '**', '**', '重点'],
+                  ['LIST', '列表', '- ', '', '条目'],
+                  ['NUM', '编号', '1. ', '', '步骤'],
+                  ['CODE', '代码块', '```gdscript\n', '\n```', 'extends Node'],
+                  ['TABLE', '表格', '| 列1 | 列2 |\n|---|---|\n| 值1 | 值2 |\n', '', ''],
+                  ['IMG', '图片', '![](out/', ')', '文件名.png'],
+                  ['LINK', '链接', '[', '](https://)', '说明'],
+                ].map(([key, label, before, after, holder]) =>
+                  h(
+                    'button',
+                    {
+                      key,
+                      type: 'button',
+                      style: S.btnSm,
+                      onClick: () => insertSnippet(before, after, holder),
+                    },
+                    label,
+                  ),
+                ),
+              ),
+              h(
+                'div',
+                { style: { display: 'flex', gap: 12, alignItems: 'stretch', minHeight: 420 } },
+                h('textarea', {
+                  ref: docRef,
+                  value: docEditor.text,
+                  style: {
+                    flex: 1,
+                    minWidth: 0,
+                    padding: 12,
+                    borderRadius: 10,
+                    border: '1px solid ' + C.line2,
+                    background: C.layer2,
+                    color: C.text,
+                    font: '13px/1.75 Consolas, "Microsoft YaHei", monospace',
+                    resize: 'none',
+                  },
+                  onChange: (event) => setDocEditor({ ...docEditor, text: event.target.value }),
+                }),
+                h(
+                  'div',
+                  {
+                    style: {
+                      flex: 1,
+                      minWidth: 0,
+                      maxHeight: 460,
+                      overflowY: 'auto',
+                      padding: '2px 12px',
+                      borderRadius: 10,
+                      border: '1px solid ' + C.line,
+                      background: C.layer1,
+                    },
+                  },
+                  h('div', { style: S.md }, renderMarkdown(docEditor.text, lesson ? lesson.dir : '')),
+                ),
+              ),
+              opError ? h('div', { style: { ...S.errBox, marginTop: 10 } }, opError) : null,
             ),
           )
         : null
-
       const removeModal = removeFor
         ? h(
             'div',

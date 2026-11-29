@@ -142,6 +142,14 @@ async function readTrash(root) {
   }
 }
 
+async function readTrashFiles(root) {
+  try {
+    const parsed = JSON.parse(await readFile(path.join(root, TRASH_DIR, 'files', 'index.json'), 'utf8'))
+    return Array.isArray(parsed?.items) ? parsed.items : []
+  } catch {
+    return []
+  }
+}
 async function writeTrash(root, items) {
   const dir = path.join(root, TRASH_DIR)
   await mkdir(dir, { recursive: true })
@@ -295,7 +303,7 @@ async function buildCatalog(root) {
   } catch {
     index = ''
   }
-  return { root, generatedAt: new Date().toISOString(), tree, lessons, trash: await readTrash(root), index }
+  return { root, generatedAt: new Date().toISOString(), tree, lessons, trash: await readTrash(root), trashFiles: await readTrashFiles(root), index }
 }
 
 /** webServer 必须写进 inject，插件才能拿到这个服务（否则 apply 里根本看不到它）。 */
@@ -937,6 +945,26 @@ export function apply(ctx, config = {}) {
         return
       }
 
+      if (req.method === 'POST' && pathname === '/teach/api/lesson/purgeFile') {
+        const body = await readBody(req)
+        const id = String(body?.id ?? '')
+        const bucket = path.join(root, TRASH_DIR, 'files')
+        let index = []
+        try {
+          index = await readTrashFiles(root)
+        } catch {
+          index = []
+        }
+        if (!id || !index.some((entry) => entry.id === id)) {
+          sendJson(res, 404, { ok: false, error: '没有这一项' })
+          return
+        }
+        await rm(path.join(bucket, id), { recursive: true, force: true })
+        index = index.filter((entry) => entry.id !== id)
+        await writeFile(path.join(bucket, 'index.json'), JSON.stringify({ items: index }, null, 2) + '\n', 'utf8')
+        sendJson(res, 200, { ok: true })
+        return
+      }
       if (req.method === 'POST' && pathname === '/teach/api/lesson/restoreFile') {
         const body = await readBody(req)
         const id = String(body?.id ?? '')
