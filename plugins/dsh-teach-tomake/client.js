@@ -76,7 +76,10 @@ window.__ModuleLoader__.load({
         toolboxTitle: '导师工具箱',
         toolboxHint: '勾选后导师会优先使用这些工具；取消勾选即移除。',
         toolboxAdd: '添加自定义工具',
-        toolboxAddPlaceholder: '工具名，例如 ffmpeg 或 OBS',
+        toolboxAddPlaceholder: '工具名或文件路径，例如 ffmpeg 或 D:\\tools\\ffmpeg.exe',
+        pickFile: '选择文件…',
+        pickDir: '选择文件夹…',
+        picking: '等待选择…',
         add: '添加',
         save: '保存',
         saved: '已保存',
@@ -145,7 +148,10 @@ window.__ModuleLoader__.load({
         toolboxTitle: 'Mentor toolbox',
         toolboxHint: 'Checked tools are used first; uncheck to remove.',
         toolboxAdd: 'Add a custom tool',
-        toolboxAddPlaceholder: 'tool name, e.g. ffmpeg or OBS',
+        toolboxAddPlaceholder: 'Tool name or a path, e.g. ffmpeg or D:\\tools\\ffmpeg.exe',
+        pickFile: 'Pick a file…',
+        pickDir: 'Pick a folder…',
+        picking: 'Waiting for the picker…',
         add: 'Add',
         save: 'Save',
         saved: 'Saved',
@@ -884,6 +890,7 @@ window.__ModuleLoader__.load({
       const [pending, setPending] = React.useState(null)
       const [rawView, setRawView] = React.useState(null)
       const [savedAt, setSavedAt] = React.useState(0)
+      const [picking, setPicking] = React.useState(false)
       const [settingsOpen, setSettingsOpen] = React.useState(false)
       const [pathDraft, setPathDraft] = React.useState('')
       const [pathInfo, setPathInfo] = React.useState(null)
@@ -992,6 +999,34 @@ window.__ModuleLoader__.load({
         if (!name || !toolbox) return
         if (!toolbox.enabled.includes(name)) void saveToolbox([...toolbox.enabled, name])
         setDraftTool('')
+      }
+
+      /** 弹系统选择框，选中后直接加进工具箱（文件或文件夹都行）。 */
+      async function pickAndAdd(kind) {
+        if (!toolbox) return
+        setPicking(true)
+        try {
+          const res = await fetch('/teach/api/pick', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ kind }),
+          })
+          if (!res.ok) throw new Error('HTTP ' + res.status)
+          const picked = await res.json()
+          if (picked && picked.ok && picked.path && !toolbox.enabled.includes(picked.path)) {
+            await saveToolbox([...toolbox.enabled, picked.path])
+          }
+        } catch (err) {
+          console.warn('[dsh-teach-tomake] pick failed', err)
+        } finally {
+          setPicking(false)
+        }
+      }
+
+      const shortName = (value) => {
+        const text = String(value)
+        const cut = text.split(/[\\/]/).filter(Boolean)
+        return cut.length ? cut[cut.length - 1] : text
       }
 
       async function openPath(rel) {
@@ -1452,7 +1487,12 @@ window.__ModuleLoader__.load({
                       'div',
                       { key: id, style: S.toolItem },
                       h('button', { type: 'button', style: S.toolSwitch(true), onClick: () => toggleTool(id) }, h('span', { style: S.toolSwitchKnob(true) })),
-                      h('div', { style: { flex: 1, minWidth: 0 } }, h('div', { style: S.toolName }, id)),
+                      h(
+                        'div',
+                        { style: { flex: 1, minWidth: 0 } },
+                        h('div', { style: { ...S.toolName, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: id }, shortName(id)),
+                        /[\\/]/.test(id) ? h('div', { style: { ...S.toolWhat, wordBreak: 'break-all' } }, id) : null,
+                      ),
                     ),
                   ),
                 )
@@ -1470,6 +1510,20 @@ window.__ModuleLoader__.load({
                 },
               }),
               h('button', { type: 'button', style: S.btn, onClick: addCustomTool }, t.add),
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', gap: 8, marginTop: 8 } },
+              h(
+                'button',
+                { type: 'button', style: S.btn, disabled: picking, onClick: () => void pickAndAdd('file') },
+                picking ? t.picking : t.pickFile,
+              ),
+              h(
+                'button',
+                { type: 'button', style: S.btn, disabled: picking, onClick: () => void pickAndAdd('dir') },
+                t.pickDir,
+              ),
             ),
             savedAt ? h('div', { style: { ...S.toolWhat, marginTop: 6, color: C.ok } }, t.saved) : null,
           )

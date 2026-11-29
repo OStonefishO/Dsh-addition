@@ -206,9 +206,48 @@ function readBody(req) {
   })
 }
 
+/** 弹一个 Windows 选择框，返回选中路径（取消则空串）。 */
+function pickPath(kind) {
+  const head = '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; '
+  const script =
+    kind === 'dir'
+      ? head +
+        "$d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='选择工具所在的文件夹'; $d.ShowNewFolderButton=$true; if($d.ShowDialog() -eq 'OK'){ Write-Output $d.SelectedPath }"
+      : head +
+        "$f=New-Object System.Windows.Forms.OpenFileDialog; $f.Title='选择工具或可执行文件'; $f.CheckFileExists=$true; if($f.ShowDialog() -eq 'OK'){ Write-Output $f.FileName }"
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (value) => {
+      if (done) return
+      done = true
+      resolve(value)
+    }
+    let child
+    try {
+      child = spawn('powershell.exe', ['-NoProfile', '-Sta', '-Command', script], { windowsHide: true })
+    } catch {
+      finish('')
+      return
+    }
+    let out = ''
+    child.stdout.on('data', (chunk) => {
+      out += chunk.toString('utf8')
+    })
+    child.on('close', () => finish(out.trim().replace(/\r/g, '')))
+    child.on('error', () => finish(''))
+    setTimeout(() => {
+      try {
+        child.kill()
+      } catch {
+        // already gone
+      }
+      finish('')
+    }, 180000)
+  })
+}
+
 /** 用资源管理器打开目录 / 用默认程序打开文件。 */
-function openWithShell(target) {
-  try {
+function openWithShell(target) {  try {
     let isDir = false
     try {
       isDir = statSync(target).isDirectory()
@@ -308,6 +347,17 @@ export function apply(ctx, config = {}) {
           sendJson(res, 200, { ok: true, ...(await buildToolbox(root, patchText)), saved: saved.tools })
           return
         }
+      }
+
+      if (req.method === 'POST' && pathname === '/teach/api/pick') {
+        const body = await readBody(req)
+        if (body?.dryRun) {
+          sendJson(res, 200, { ok: true, dryRun: true, kind: body?.kind === 'dir' ? 'dir' : 'file' })
+          return
+        }
+        const picked = await pickPath(body?.kind === 'dir' ? 'dir' : 'file')
+        sendJson(res, 200, { ok: Boolean(picked), path: picked })
+        return
       }
 
       if (req.method === 'POST' && pathname === '/teach/api/open') {
