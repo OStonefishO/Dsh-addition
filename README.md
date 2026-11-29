@@ -86,9 +86,15 @@ Dsh-addition/
 │   ├── icon.svg
 │   └── README.md
 ├── scripts/install.ps1
+├── CHANGELOG.md            ← 每次改动都记在这里
 ├── LICENSE
 └── README.md
 ```
+
+## 更新日志
+
+每次改动都会写进 [CHANGELOG.md](CHANGELOG.md)（新增 / 修复 / 变更三段，最新在最上面）。
+想知道某个功能是哪一版加的，直接查这个文件。
 
 ## 许可
 
