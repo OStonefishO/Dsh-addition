@@ -1,65 +1,95 @@
-# Dsh-addition
+# DSH-addition
 
-DeepSeek Harness（dsh）的 **插件合集**。一个仓库放所有自制插件，每个插件在自己的目录里自带 `package.json` + `cordis.patch.yml`，可以直接被 dsh 的插件安装器指向。
+给 [DeepSeek Harness](https://github.com/deepseek-ai)（DSH）加东西的开源仓。MIT。
 
-## 插件清单
+## 插件
 
 | 插件 | 目录 | 一句话 |
 |---|---|---|
-| `dsh-teach-tomake` | [`plugins/dsh-teach-tomake`](plugins/dsh-teach-tomake) | 开发者导师：侧栏入口 + 课程复盘页（看图 / 工具 / 工具箱 / 工程可点开） |
-| `dsh-mentor-preset` | [`plugins/dsh-mentor-preset`](plugins/dsh-mentor-preset) | 开发者导师模式（agent preset）：新建会话的模式下拉里多一项 |
+| `dsh-teach-tomake` | [`plugins/dsh-teach-tomake`](plugins/dsh-teach-tomake) | 开发者导师：**一个包两用** —— 侧栏课程复盘页（看图 / 工具 / 工具箱 / 设置）+ 「开发者导师模式」这个 agent preset |
 
-## 目录结构
+> 之前分成 `dsh-teach-tomake` + `dsh-mentor-preset` 两个包，安装和维护都要来两遍；
+> 现在 preset 直接写在插件的 `cordis.patch.yml` 里，**装一个 bundle，两样一起生效**。
+
+## 装它
+
+### 方式 1 · 让 DSH 自己装（任何机器，推荐）
+
+在 DSH 的新会话里说：
+
+```
+从这个目录安装插件：<仓库路径>\plugins\dsh-teach-tomake
+```
+
+agent 会调用 `plugin_manager install_bundle`，把包装进当前 profile 的 `node_modules`
+并写进 `dsh.profile.bundles`，然后自动重启一次。
+
+也可以直接用插件页的「从路径安装」，指向同一个目录。
+
+> 已知问题：如果 profile 里有 `file:` 依赖被运行中的 dsh 占用（本机就是这种），
+> pnpm 会报 `EPERM … rename`。这时改用方式 2。
+
+### 方式 2 · Windows 本地开发（本机在用这套）
+
+```powershell
+git clone <repo> D:\DSH-addition
+powershell -ExecutionPolicy Bypass -File D:\DSH-addition\scripts\install.ps1
+```
+
+脚本会建一个 **junction**：`%USERPROFILE%\.dsh\profiles\desktop\node_modules\dsh-teach-tomake -> 仓库里的插件目录`
+（改代码不用重装，刷新页面就是最新）。
+
+然后在 DSH 里：
+
+```
+plugin_manager set_bundle -target dsh-teach-tomake -enabled true
+```
+
+再刷新 Web GUI（Ctrl+R）。
+
+### 装完应该看到
+
+| 检查项 | 期望 |
+|---|---|
+| 侧栏 | 多出「开发者导师」入口 |
+| 新建会话 → 模式下拉 | 多出「开发者导师模式」（红圈标注图 / 逐字段代码卡 / 操作步骤 / 跑通截图） |
+| 输入框上方 | 一枚灰绿色「导师」小胶囊（模式开关） |
+| `GET /teach/api/mode` | `{"on":false,"root":"D:\\导师模式","registered":false}` |
+
+### 改完代码怎么生效
+
+| 改的是 | 怎么让它生效 |
+|---|---|
+| `client.js`（界面） | 刷新页面 Ctrl+R |
+| `index.js`（Host 路由） | `plugin_manager set_plugin -target include:dsh-teach-tomake -enabled false` 再 `true` |
+| `cordis.patch.yml`（patch / preset） | `plugin_manager set_bundle -target dsh-teach-tomake -enabled true`（会重建组合，app 重启） |
+
+### 卸载
+
+```
+plugin_manager set_plugin -target include:preset-mentor -enabled false
+plugin_manager set_plugin -target include:dsh-teach-tomake -enabled false
+plugin_manager remove_bundle -target dsh-teach-tomake
+```
+
+再删掉 `node_modules\dsh-teach-tomake` 这个 junction（只删链接，别删仓库）。
+
+## 目录
 
 ```
 Dsh-addition/
-├── plugins/
-│   ├── dsh-teach-tomake/
-│   │   ├── package.json        dsh.bundle.patch + dsh.client 声明
-│   │   ├── cordis.patch.yml    往 profile roster 插一行
-│   │   ├── index.js            Host 半边（Node）
-│   │   ├── client.js           Client 半边（浏览器，React + slot）
-│   │   ├── locale/{zh,en}.json 插件元信息（标题 / 描述）
-│   │   ├── icon.svg            插件图标
-│   │   └── README.md
-│   └── dsh-mentor-preset/
-│       ├── package.json        dsh.bundle.patch
-│       ├── cordis.patch.yml    preset-mentor 声明（persona + 标准工具集）
-│       ├── icon.svg
-│       └── README.md
+├── plugins/dsh-teach-tomake/
+│   ├── package.json        dsh.bundle.patch + dsh.client 声明
+│   ├── cordis.patch.yml    ← 一个 patch 里两行：插件本体 + preset-mentor
+│   ├── index.js            Host 半边（HTTP 路由：课程索引 / 工具箱 / 设置 / 模式开关）
+│   ├── client.js           Client 半边（侧栏入口 + 复盘页 + 输入框胶囊）
+│   ├── icon.svg
+│   └── README.md
 ├── scripts/install.ps1
 ├── LICENSE
 └── README.md
 ```
 
-## 安装任意一个插件
+## 许可
 
-### 正常路径
-
-1. 克隆本仓库到本地：`git clone https://github.com/OStonefishO/Dsh-addition.git`
-2. 用 dsh 的插件安装器（`plugin_manager` / `dsh plugin add`）指向 `plugins/<插件名>` 这个目录
-3. 安装后确认 `application: applied`，再刷新 Web GUI 看侧栏
-
-### 本机遇到 pnpm EPERM 时（Windows）
-
-profile 里若存在 `file:./node_modules/<某插件>` 这类依赖，pnpm 每次安装都会尝试重新注入它，
-而目录被运行中的 dsh 占用会报 `EPERM rename`。此时用目录联接绕过：
-
-```powershell
-pwsh -File scripts/install.ps1                 # 给 plugins/ 下每个插件建 junction
-pwsh -File scripts/install.ps1 -Only dsh-teach-tomake
-```
-
-然后在 dsh 里用 `plugin_manager set_bundle` 认领；改了插件代码后用
-`set_plugin -target include:<包名> -enabled false` 再 `true` 触发重新加载。
-
-## 约定
-
-- 插件名一律 `dsh-` 前缀，小写，可连字符。
-- 每个插件自带 `locale/zh.json`、`locale/en.json` 和一张 64×64 的 `icon.svg`。
-- Host 半边只注册资源（route / tool / slot 数据），不写用户配置文件。
-- Client 半边只用 host 的 theme token（`--dsw-alias-*`）上色，保证明暗两套主题都对。
-
-## License
-
-MIT © OStonefishO
+MIT，见 [LICENSE](LICENSE)。

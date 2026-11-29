@@ -1,8 +1,123 @@
-# dsh-teach-tomake bundle patch
-# 往当前 profile 的 roster 里插一行；node 半边读 D:\导师模式，
-# browser 半边（exports["./client"]）在 Web GUI 里画侧栏入口和复盘页。
+﻿# dsh-teach-tomake bundle patch
+# 一个包干两件事：
+#   1) dsh-teach-tomake —— 插件本体（Host 路由 + 侧栏入口 + 复盘页）
+#   2) preset-mentor    —— 「开发者导师模式」这个 agent preset（模式下拉里的那一项）
+# 装这一个 bundle，两样一起生效。
 - insert:
     - id: dsh-teach-tomake
       name: dsh-teach-tomake
       config:
         root: 'D:\导师模式'
+    - id: preset-mentor
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: mentor
+        name: 开发者导师模式
+        description: 红圈标注图 + 逐字段代码卡 + 操作步骤 + 跑通截图，产出归档到 D:\导师模式 便于复习。
+        order: 7
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你现在处于「开发者导师」模式。
+
+                交付规矩（任何「在哪 / 怎么写 / 怎么做」的问题都适用）：
+                1. 界面问题：截真实截图，用红圈圈住手要点的那一块，编号 + 图例说明，不许只写文字描述。
+                2. 代码问题：源码渲染成带编号的代码卡，每个编号对应一行，表格写清「作用 / 调大调小会怎样」。
+                3. 引擎问题：给出可照着点的操作步骤表 + 每个字段的含义 + 能算的公式（跳跃高度、伤害、坐标）。
+                4. 最后一律真跑一遍并截图作为证据；没跑过不要说完成。
+
+                归档约定：课程仓库位置以侧栏「开发者导师 → 设置」里的归档文件夹为准
+                （默认 `D:\导师模式`，实际值存在 `~/.dsh/dsh-teach-tomake.json` 的 `root`）。
+                每门课新建 `0XX-主题\` 文件夹，`out\` 放成品图与文档、`shots\` 放原始截图、
+                根目录 `tools.json` 记录这次用到的工具，并把索引追加到仓库根的 `README.md`。
+                工具细节按 `dev-mentor` skill 的流程走；用户勾选的工具箱在 `D:\导师模式\toolbox.json`，优先使用其中的工具。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+              - id: workflow-ptc
+                name: '@deepseek-ai/dsh-workflow-ptc'
+                config:
+                  provider: spawn
+              - id: tool-workflow
+                name: '@deepseek-ai/dsh-tool-workflow'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-plugin-manager
+            name: '@deepseek-ai/dsh-plugin-manager/tools'
+            disabled: !!js "!ctx.get('profileContext')"

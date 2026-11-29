@@ -1,14 +1,30 @@
 # dsh-teach-tomake · 开发者导师模式
 
-> DeepSeek Harness（dsh）插件：侧栏常驻「开发者导师模式」入口 + 一页课程复盘。
+> DeepSeek Harness（dsh）插件：侧栏常驻入口 + 课程复盘页 + 「开发者导师模式」preset。
 > 仓库：[OStonefishO/Dsh-addition](https://github.com/OStonefishO/Dsh-addition)
+
+## 一个包装两样东西
+
+`cordis.patch.yml` 里是两条声明，装这一个 bundle 就都生效：
+
+| 行 | 作用 |
+|---|---|
+| `dsh-teach-tomake` | 插件本体：侧栏入口 + 复盘页 + 一组 HTTP 接口 |
+| `preset-mentor` | 「开发者导师模式」agent preset：新建会话的模式下拉里多一项，persona 写死导师四件套规矩 |
+
+安装：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1     # 建 junction
+plugin_manager set_bundle -target dsh-teach-tomake -enabled true  # 在 dsh 里执行
+```
 
 ## 它做什么
 
 | 半边 | 干什么 |
 |---|---|
-| Host（`index.js`） | 把 `D:\导师模式` 变成只读接口：`/teach/api/lessons`、`/teach/file?p=` |
-| Client（`client.js`） | 侧栏图标（学士帽）+ 主区域复盘页：课程列表、教程 Markdown、成品图、工程文件 |
+| Host（`index.js`） | 把课程仓库（默认 `D:\导师模式`）变成接口：`/teach/api/lessons`、`/teach/file?p=`、`/teach/api/toolbox`、`/teach/api/config`、`/teach/api/mode`、`/teach/api/open`、`/teach/api/pick` |
+| Client（`client.js`） | 侧栏图标（学士帽）+ 主区域复盘页 + 输入框上方的模式开关胶囊 |
 
 侧栏入口会一直显示；点进去就是「我这次又学了什么」的清单：
 
