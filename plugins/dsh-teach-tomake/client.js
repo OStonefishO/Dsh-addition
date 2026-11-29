@@ -61,7 +61,8 @@ window.__ModuleLoader__.load({
         actual: '1:1',
         close: '关闭',
         raw: '原图',
-        viewerHint: '滚轮缩放 · 拖动平移 · 双击 2× · Esc 关闭',
+        viewerHint: '滚轮缩放 · 拖动平移 · 双击 2× · +/- 缩放 · ←→ 切换 · Esc 关闭',
+        rawHint: '用系统看图工具打开（可以随便缩放）',
         loadingImage: '加载中…',
         composer: '导师',
         composerOn: '导师模式已开启 · 点击关闭',
@@ -166,7 +167,8 @@ window.__ModuleLoader__.load({
         actual: '1:1',
         close: 'Close',
         raw: 'Open raw',
-        viewerHint: 'Wheel to zoom · drag to pan · double-click 2× · Esc to close',
+        viewerHint: 'Wheel zoom · drag pan · double-click 2× · +/- zoom · arrows switch · Esc close',
+        rawHint: 'Open in the system image viewer (free zoom/pan)',
         loadingImage: 'Loading…',
         composer: 'Mentor',
         composerOn: 'Mentor mode is on · click to turn off',
@@ -1486,6 +1488,31 @@ function renderInline(text, base) {
         await op('purge', { id })
       }
 
+      // 看图时的快捷键：+ / - / 0 / ← → / Esc
+      React.useEffect(() => {
+        if (viewingIndex < 0) return undefined
+        const onKey = (event) => {
+          const images = (lesson && lesson.images) || []
+          if (event.key === 'Escape') setViewerIndex(-1)
+          else if (event.key === '+' || event.key === '=') setZoom((z) => Math.min(8, z * 1.25))
+          else if (event.key === '-' || event.key === '_') setZoom((z) => Math.max(0.4, z / 1.25))
+          else if (event.key === '0') {
+            setZoom(1)
+            setPan({ x: 0, y: 0 })
+          } else if (event.key === 'ArrowRight' && images.length > 1) {
+            setViewerIndex((viewerIndex + 1) % images.length)
+            setZoom(1)
+            setPan({ x: 0, y: 0 })
+          } else if (event.key === 'ArrowLeft' && images.length > 1) {
+            setViewerIndex((viewerIndex - 1 + images.length) % images.length)
+            setZoom(1)
+            setPan({ x: 0, y: 0 })
+          } else return
+          event.preventDefault()
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+      }, [viewingIndex, lesson])
       React.useEffect(() => {
         const text = query.trim()
         if (!text) {
@@ -1740,7 +1767,7 @@ function renderInline(text, base) {
         if (!viewingKey) return undefined
         const onKey = (event) => {
           if (event.key === 'Escape') setViewerIndex(-1)
-          else if (event.key === '+' || event.key === '=') setZoom((z) => Math.min(6, z * 1.25))
+          else if (event.key === '+' || event.key === '=') setZoom((z) => Math.min(8, z * 1.25))
           else if (event.key === '-') setZoom((z) => Math.max(0.4, z / 1.25))
           else if (event.key === '0') {
             setZoom(1)
@@ -2661,7 +2688,7 @@ function renderInline(text, base) {
               ),
               h(
                 'button',
-                { type: 'button', style: S.viewerBtn, title: t.zoomIn, onClick: () => setZoom((z) => Math.min(6, z * 1.25)) },
+                { type: 'button', style: S.viewerBtn, title: t.zoomIn, onClick: () => setZoom((z) => Math.min(8, z * 1.25)) },
                 '+',
               ),
               h(
@@ -2677,8 +2704,13 @@ function renderInline(text, base) {
                 t.actual,
               ),
               h(
-                'a',
-                { href: fileUrl(viewing.path), target: '_blank', rel: 'noreferrer', style: { ...S.viewerBtn, textDecoration: 'none' } },
+                'button',
+                {
+                  type: 'button',
+                  style: S.viewerBtn,
+                  title: t.rawHint,
+                  onClick: () => void openPath(viewing.path),
+                },
                 t.raw,
               ),
               h('button', { type: 'button', style: S.viewerBtn, onClick: () => setToolsOpen((open) => !open) }, t.tools),
