@@ -87,6 +87,7 @@ window.__ModuleLoader__.load({
         notePlaceholder: '例如：ffmpeg —— 命令行抽帧：ffmpeg -i in.mp4 -vf fps=1 out/%03d.png；裁剪：-ss 10 -t 5',
         noteEmpty: '还没写描述，点铅笔按钮补上，导师会照它调用',
         newFolder: '新建文件夹',
+        readingOrderHint: '序号为推荐观看顺序',
         folderShort: '文件夹',
         lessonShort: '课程',
         newLesson: '新建课程',
@@ -217,6 +218,7 @@ window.__ModuleLoader__.load({
         notePlaceholder: 'e.g. ffmpeg — extract frames: ffmpeg -i in.mp4 -vf fps=1 out/%03d.png; trim: -ss 10 -t 5',
         noteEmpty: 'No description yet — click the pencil; the mentor follows it when calling',
         newFolder: 'New folder',
+        readingOrderHint: 'Numbers = suggested reading order',
         folderShort: 'Folder',
         lessonShort: 'Course',
         newLesson: 'New course',
@@ -2980,26 +2982,67 @@ function MentorPage(props) {
             lesson.docs.length > 1
               ? h(
                   'div',
-                  { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
-                  lesson.docs.map((entry) => {
-                    const on = doc && doc.path === entry.path
-                    return h(
-                      'button',
-                      {
-                        key: entry.path,
-                        type: 'button',
-                        style: {
-                          ...S.tab(on),
-                          fontSize: 11.5,
-                          padding: '0 10px',
-                          height: 26,
+                  { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 } },
+                  h(
+                    'div',
+                    { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                    lesson.docs.map((entry) => {
+                      const on = doc && doc.path === entry.path
+                      return h(
+                        'button',
+                        {
+                          key: entry.path,
+                          type: 'button',
+                          style: {
+                            ...S.tab(on),
+                            fontSize: 11.5,
+                            padding: '0 10px 0 6px',
+                            height: 26,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                          },
+                          title: '序号 ' + entry.order + ' · ' + entry.name,
+                          onClick: () => void previewDoc(entry),
                         },
-                        title: entry.name,
-                        onClick: () => void previewDoc(entry),
+                        h(
+                          'span',
+                          {
+                            style: {
+                              minWidth: 17,
+                              height: 17,
+                              padding: '0 4px',
+                              borderRadius: 999,
+                              background: on ? 'rgba(255,255,255,0.18)' : 'rgba(58,160,255,0.16)',
+                              color: on ? 'inherit' : C.brand,
+                              fontSize: 10.5,
+                              lineHeight: '17px',
+                              textAlign: 'center',
+                            },
+                          },
+                          String(entry.order),
+                        ),
+                        entry.name.replace(/\.md$/i, ''),
+                      )
+                    }),
+                  ),
+                  h(
+                    'span',
+                    {
+                      style: {
+                        fontSize: 11,
+                        color: C.brand,
+                        whiteSpace: 'nowrap',
+                        padding: '0 9px',
+                        height: 21,
+                        lineHeight: '21px',
+                        borderRadius: 999,
+                        border: '1px solid rgba(58,160,255,0.45)',
+                        background: 'rgba(58,160,255,0.10)',
                       },
-                      entry.name.replace(/\.md$/i, ''),
-                    )
-                  }),
+                    },
+                    '☑ ' + t.readingOrderHint,
+                  ),
                 )
               : null
 

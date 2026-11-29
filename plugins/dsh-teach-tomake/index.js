@@ -335,6 +335,41 @@ async function readLesson(root, dir, seq, title) {  const abs = path.join(root, 
   images.sort(byName)
   extras.sort(byName)
 
+  /* 推荐观看顺序：
+     - 课程里有 .reading-order.json（数组，写文件名）就照它排
+     - 否则：教程- 开头的优先，README 放最后，其次 NN_ 前缀按数字，其余按名字 */
+  let explicitOrder = []
+  try {
+    const parsed = JSON.parse(await readFile(path.join(abs, '.reading-order.json'), 'utf8'))
+    if (Array.isArray(parsed)) explicitOrder = parsed.map(String)
+  } catch {
+    explicitOrder = []
+  }
+  const score = (name) => {
+    const lower = name.toLowerCase()
+    if (/^教程/.test(name)) return [0, 0, lower]
+    const num = /^(\d{1,3})[_\-\s]/.exec(name)
+    if (num) return [1, Number(num[1]), lower]
+    if (lower === 'readme.md') return [3, 0, lower]
+    return [2, 0, lower]
+  }
+  docs.sort((a, b) => {
+    const ia = explicitOrder.indexOf(a.name)
+    const ib = explicitOrder.indexOf(b.name)
+    if (ia >= 0 || ib >= 0) {
+      if (ia < 0) return 1
+      if (ib < 0) return -1
+      return ia - ib
+    }
+    const sa = score(a.name)
+    const sb = score(b.name)
+    return sa[0] - sb[0] || sa[1] - sb[1] || sa[2].localeCompare(sb[2], 'zh', { numeric: true })
+  })
+  docs.forEach((doc, index) => {
+    doc.order = index + 1
+  })
+
+
   // 这门课用到的工具：课程根目录的 tools.json（数组：{name, what, kind?}）
   let tools = []
   try {
