@@ -64,8 +64,10 @@ window.__ModuleLoader__.load({
         viewerHint: '滚轮缩放 · 拖动平移 · 双击 2× · Esc 关闭',
         loadingImage: '加载中…',
         composer: '导师',
-        composerOn: '导师面板已打开 · 点击回到对话',
-        composerOff: '点击打开导师面板',
+        composerOn: '导师模式已开启 · 点击关闭',
+        composerOff: '导师模式已关闭 · 点击开启',
+        modeLabel: '模式',
+        modeHint: '开发者导师模式开关：开 = 本会话按四件套回答；关 = 普通回答',
         toolbox: '工具箱',
         settings: '设置',
         settingsTitle: '课程仓库位置',
@@ -136,8 +138,10 @@ window.__ModuleLoader__.load({
         viewerHint: 'Wheel to zoom · drag to pan · double-click 2× · Esc to close',
         loadingImage: 'Loading…',
         composer: 'Mentor',
-        composerOn: 'Mentor panel is open · click to go back',
-        composerOff: 'Click to open the mentor panel',
+        composerOn: 'Mentor mode is on · click to turn off',
+        composerOff: 'Mentor mode is off · click to turn on',
+        modeLabel: 'Mode',
+        modeHint: 'Developer mentor mode: on = answer with the four deliverables; off = normal answers',
         toolbox: 'Toolbox',
         settings: 'Settings',
         settingsTitle: 'Course folder',
@@ -180,6 +184,51 @@ window.__ModuleLoader__.load({
         langState.listeners.add(fn)
         return () => {
           langState.listeners.delete(fn)
+        }
+      }, [])
+      return value
+    }
+
+    /* ------------------------------------------------------- 导师模式开关 */
+    // 一个极小的全局 store：面板里的开关和输入框上的胶囊共用同一份状态
+    const modeState = { on: false, loaded: false, listeners: new Set() }
+    const emitMode = () => modeState.listeners.forEach((fn) => fn(modeState.on))
+
+    async function refreshMode() {
+      try {
+        const res = await fetch('/teach/api/mode', { cache: 'no-store' })
+        if (!res.ok) return
+        const data = await res.json()
+        modeState.on = data.on === true
+        modeState.loaded = true
+        emitMode()
+      } catch (err) {
+        console.warn('[dsh-teach-tomake] mode unavailable', err)
+      }
+    }
+
+    async function setMode(next) {
+      modeState.on = next
+      emitMode()
+      try {
+        await fetch('/teach/api/mode', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ on: next }),
+        })
+      } catch (err) {
+        console.warn('[dsh-teach-tomake] mode toggle failed', err)
+      }
+    }
+
+    function useMode() {
+      const [value, setValue] = React.useState(modeState.on)
+      React.useEffect(() => {
+        const fn = (next) => setValue(next)
+        modeState.listeners.add(fn)
+        if (!modeState.loaded) void refreshMode()
+        return () => {
+          modeState.listeners.delete(fn)
         }
       }, [])
       return value
@@ -873,6 +922,7 @@ window.__ModuleLoader__.load({
     function MentorPage(props) {
       const openSession = (props && props.openSession) || (() => {})
       const lang = useLang()
+      const modeOn = useMode()
       const t = STR[lang] || STR.zh
       const [catalog, setCatalog] = React.useState(null)
       const [status, setStatus] = React.useState('loading')
@@ -1235,7 +1285,23 @@ window.__ModuleLoader__.load({
         const aside = h(
           'div',
           { style: S.aside },
-          h('div', { style: S.asideHead }, t.root + ' · ' + lessons.length + ' ' + t.lessons),
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px 10px' } },
+            h('div', { style: { ...S.asideHead, padding: 0, flex: 1, minWidth: 0 } }, t.root + ' · ' + lessons.length + ' ' + t.lessons),
+            h('span', { style: { fontSize: 10.5, color: C.dim, whiteSpace: 'nowrap' } }, t.modeLabel),
+            h(
+              'button',
+              {
+                type: 'button',
+                title: t.modeHint,
+                'aria-pressed': modeOn ? 'true' : 'false',
+                style: { ...S.toolSwitch(modeOn), marginTop: 0 },
+                onClick: () => void setMode(!modeOn),
+              },
+              h('span', { style: S.toolSwitchKnob(modeOn) }),
+            ),
+          ),
           lessons
             .slice()
             .reverse()
@@ -1717,24 +1783,16 @@ window.__ModuleLoader__.load({
         ctx.slots.register({ name: 'sidebar.panellist', id: PANEL, order: 4, label: () => (STR[langState.value] || STR.zh).panel }, MentorIcon),
       )
 
-      // 输入框上方的小胶囊：一键开关导师面板（打红圈的那个位置）
-      let layoutApi = null
-      ctx.inject(['layout'], (c) => {
-        layoutApi = c.layout
-        return () => {
-          layoutApi = null
-        }
-      })
-
-      let panelOpen = false
+      // 输入框上方的小胶囊：和面板里的开关一样，只切模式，不跳转页面
       function MentorPill() {
-        const [on, setOn] = React.useState(panelOpen)
+        const on = useMode()
         const text = STR[langState.value] || STR.zh
-        // 默认几乎隐形（只有一点灰字），悬浮才显出边框；右侧留 10px 不贴住旁边的东西
+        // 纯开关：只切模式，不跳转任何页面；默认几乎隐形，悬浮才显出边框
         const css =
-          '.dm-pill{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px;margin-right:10px;' +
+          '.dm-pill{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;margin-right:10px;' +
           'border:1px solid transparent;border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);' +
-          'opacity:.6;cursor:pointer;font:inherit;font-size:10px;line-height:16px;transition:opacity .12s,border-color .12s,background .12s}' +
+          'opacity:.6;cursor:pointer;font:inherit;font-size:10px;line-height:16px;pointer-events:auto;position:relative;z-index:5;' +
+          'transition:opacity .12s,border-color .12s,background .12s}' +
           '.dm-pill:hover{opacity:1;border-color:var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}' +
           '.dm-pill[data-on="true"]{opacity:1;color:var(--dsw-alias-state-success-primary)}' +
           '.dm-dot{width:5px;height:5px;border-radius:999px;background:currentColor;opacity:.75}'
@@ -1750,20 +1808,7 @@ window.__ModuleLoader__.load({
               className: 'dm-pill',
               'data-on': on ? 'true' : 'false',
               title: on ? text.composerOn : text.composerOff,
-              onClick: () => {
-                const next = !panelOpen
-                panelOpen = next
-                setOn(next)
-                try {
-                  if (layoutApi && typeof layoutApi.selectPanel === 'function') {
-                    layoutApi.selectPanel(next ? PANEL : null)
-                  } else {
-                    console.warn('[dsh-teach-tomake] layout service unavailable')
-                  }
-                } catch (err) {
-                  console.warn('[dsh-teach-tomake] selectPanel failed', err)
-                }
-              },
+              onClick: () => void setMode(!on),
             },
             h('span', { className: 'dm-dot', key: 'd' }),
             text.composer,

@@ -119,7 +119,7 @@ async function buildCatalog(root) {
 }
 
 /** webServer 必须写进 inject，插件才能拿到这个服务（否则 apply 里根本看不到它）。 */
-export const inject = ['webServer']
+export const inject = ['webServer', 'systemPrompt']
 
 /* --------------------------------------------------------------- 工具箱 */
 
@@ -264,6 +264,16 @@ function openWithShell(target) {  try {
   }
 }
 
+/** 导师模式打开时注入给模型的说明（按需注册 / 卸载）。 */
+const MENTOR_PROMPT = [
+  '【开发者导师模式 · 已开启】',
+  '本会话按导师模式回答：（1）界面问题给真实截图 + 红圈标注 + 编号图例；',
+  '（2）代码问题给逐行编号的代码卡 + 字段表（含「调大调小会怎样」）；',
+  '（3）引擎问题给可照着点的操作步骤 + 能算的公式；',
+  '（4）最后一律真跑一遍并截图作为证据，没跑过不说完成。',
+  '产出归档到课程仓库的 0XX-主题\\ 文件夹（out/ 成品、shots/ 原图、tools.json 工具清单）并更新索引。',
+].join('\n')
+
 export function apply(ctx, config = {}) {
   const defaultRoot = typeof config?.root === 'string' && config.root.trim() ? path.resolve(config.root.trim()) : DEFAULT_ROOT
   const patchFile = ctx.get?.('profileContext')?.directory
@@ -274,6 +284,50 @@ export function apply(ctx, config = {}) {
   const configFile = path.join(os.homedir(), '.dsh', 'dsh-teach-tomake.json')
   const webServer = ctx.webServer
   if (!webServer || typeof webServer.register !== 'function') return
+
+  /* ------------------------------------------------------------ 模式开关 */
+
+  const mode = { on: false, dispose: null }
+
+  async function readConfigFile() {
+    try {
+      return JSON.parse(await readFile(configFile, 'utf8'))
+    } catch {
+      return {}
+    }
+  }
+
+  async function writeConfigFile(patch) {
+    const current = await readConfigFile()
+    const next = { ...current, ...patch, updatedAt: new Date().toISOString() }
+    await writeFile(configFile, JSON.stringify(next, null, 2) + '\n', 'utf8')
+    return next
+  }
+
+  /** 把「导师模式」提示注册进本轮 system prompt；关掉时卸载。 */
+  function applyMode() {
+    if (mode.dispose) {
+      try {
+        mode.dispose()
+      } catch {
+        // 已经卸载过
+      }
+      mode.dispose = null
+    }
+    if (!mode.on) return
+    const prompt = ctx.get?.('systemPrompt')
+    if (!prompt || typeof prompt.section !== 'function') return
+    try {
+      mode.dispose = prompt.section({ name: 'dev-mentor-mode', order: 900, text: MENTOR_PROMPT })
+    } catch (error) {
+      console.warn('[dsh-teach-tomake] cannot register mentor prompt', error)
+    }
+  }
+
+  readConfigFile().then((saved) => {
+    mode.on = saved?.mode === true
+    applyMode()
+  })
 
   /** 归档位置：面板里设置过就用设置值，否则用 patch 里的 root，再否则默认值。 */
   async function currentRoot() {
@@ -297,6 +351,21 @@ export function apply(ctx, config = {}) {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const pathname = url.pathname.replace(/\/+$/, '')
       const root = await currentRoot()
+
+      if (pathname === '/teach/api/mode') {
+        if (req.method === 'GET') {
+          sendJson(res, 200, { on: mode.on, root, registered: Boolean(mode.dispose) })
+          return
+        }
+        if (req.method === 'POST') {
+          const body = await readBody(req)
+          mode.on = body?.on === true
+          applyMode()
+          await writeConfigFile({ mode: mode.on })
+          sendJson(res, 200, { ok: true, on: mode.on, registered: Boolean(mode.dispose) })
+          return
+        }
+      }
 
       if (pathname === '/teach/api/config') {
         if (req.method === 'GET') {
