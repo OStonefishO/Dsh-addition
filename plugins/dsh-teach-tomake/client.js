@@ -1676,29 +1676,44 @@ window.__ModuleLoader__.load({
       function MentorPill() {
         const [on, setOn] = React.useState(panelOpen)
         const text = STR[langState.value] || STR.zh
+        // 默认几乎隐形（只有一点灰字），悬浮才显出边框；右侧留 10px 不贴住旁边的东西
+        const css =
+          '.dm-pill{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px;margin-right:10px;' +
+          'border:1px solid transparent;border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);' +
+          'opacity:.6;cursor:pointer;font:inherit;font-size:10px;line-height:16px;transition:opacity .12s,border-color .12s,background .12s}' +
+          '.dm-pill:hover{opacity:1;border-color:var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}' +
+          '.dm-pill[data-on="true"]{opacity:1;color:var(--dsw-alias-state-success-primary)}' +
+          '.dm-dot{width:5px;height:5px;border-radius:999px;background:currentColor;opacity:.75}'
         return h(
-          'button',
-          {
-            type: 'button',
-            style: S.pill,
-            title: on ? text.composerOn : text.composerOff,
-            onClick: () => {
-              const next = !panelOpen
-              panelOpen = next
-              setOn(next)
-              try {
-                if (layoutApi && typeof layoutApi.selectPanel === 'function') {
-                  layoutApi.selectPanel(next ? PANEL : null)
-                } else {
-                  console.warn('[dsh-teach-tomake] layout service unavailable')
+          React.Fragment,
+          null,
+          h('style', { key: 's' }, css),
+          h(
+            'button',
+            {
+              key: 'b',
+              type: 'button',
+              className: 'dm-pill',
+              'data-on': on ? 'true' : 'false',
+              title: on ? text.composerOn : text.composerOff,
+              onClick: () => {
+                const next = !panelOpen
+                panelOpen = next
+                setOn(next)
+                try {
+                  if (layoutApi && typeof layoutApi.selectPanel === 'function') {
+                    layoutApi.selectPanel(next ? PANEL : null)
+                  } else {
+                    console.warn('[dsh-teach-tomake] layout service unavailable')
+                  }
+                } catch (err) {
+                  console.warn('[dsh-teach-tomake] selectPanel failed', err)
                 }
-              } catch (err) {
-                console.warn('[dsh-teach-tomake] selectPanel failed', err)
-              }
+              },
             },
-          },
-          h('span', { style: S.pillDot(on) }),
-          text.composer,
+            h('span', { className: 'dm-dot', key: 'd' }),
+            text.composer,
+          ),
         )
       }
       ctx.slots.inject('conversation.composer.dock', () =>
