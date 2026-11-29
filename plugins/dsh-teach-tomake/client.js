@@ -84,7 +84,7 @@ window.__ModuleLoader__.load({
         picking: '等待选择…',
         noteEdit: '写描述（用途 / 怎么调用）',
         notePlaceholder: '例如：ffmpeg —— 命令行抽帧：ffmpeg -i in.mp4 -vf fps=1 out/%03d.png；裁剪：-ss 10 -t 5',
-        noteEmpty: '还没写描述，点 ✎ 补上，导师会照它调用',
+        noteEmpty: '还没写描述，点铅笔按钮补上，导师会照它调用',
         newFolder: '新建文件夹',
         newSubfolder: '在这里建子文件夹',
         moveTo: '移动到…',
@@ -103,6 +103,9 @@ window.__ModuleLoader__.load({
         create: '创建',
         moveTitle: '移动课程',
         moveRoot: '根目录',
+        highlightLabel: '搜索高亮颜色（命中词的底色）',
+        foldersLabel: '目录：',
+        resetColor: '默认色',
         deleteTitle: '删除到回收站',
         deleteBody: '会移进回收站，之后可以在「回收站」里恢复或永久删除。',
         add: '添加',
@@ -181,7 +184,7 @@ window.__ModuleLoader__.load({
         picking: 'Waiting for the picker…',
         noteEdit: 'Describe it (purpose / how to call)',
         notePlaceholder: 'e.g. ffmpeg — extract frames: ffmpeg -i in.mp4 -vf fps=1 out/%03d.png; trim: -ss 10 -t 5',
-        noteEmpty: 'No description yet — click ✎; the mentor follows it when calling',
+        noteEmpty: 'No description yet — click the pencil; the mentor follows it when calling',
         newFolder: 'New folder',
         newSubfolder: 'New subfolder here',
         moveTo: 'Move to…',
@@ -200,6 +203,9 @@ window.__ModuleLoader__.load({
         create: 'Create',
         moveTitle: 'Move course',
         moveRoot: 'Root',
+        highlightLabel: 'Highlight colour for search hits',
+        foldersLabel: 'Folders: ',
+        resetColor: 'Default',
         deleteTitle: 'Move to trash',
         deleteBody: 'It goes to the trash — you can restore it or delete it forever from there.',
         add: 'Add',
@@ -417,14 +423,18 @@ window.__ModuleLoader__.load({
         font: 'inherit',
       }),
       treeCaret: {
-        flex: '0 0 14px',
-        width: 14,
-        textAlign: 'center',
+        flex: '0 0 18px',
+        width: 18,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        color: C.dim,
         fontSize: 10,
         color: C.dim,
         cursor: 'pointer',
         userSelect: 'none',
       },
+      treeIcon: { flex: '0 0 16px', width: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.dim },
       treeName: {
         flex: 1,
         minWidth: 0,
@@ -465,8 +475,11 @@ window.__ModuleLoader__.load({
       },
       searchClear: {
         position: 'absolute',
-        right: 6,
-        top: 5,
+        right: 5,
+        top: 6,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
         width: 18,
         height: 18,
         padding: 0,
@@ -877,7 +890,147 @@ window.__ModuleLoader__.load({
       return fileUrl(base ? base + '/' + clean : clean)
     }
 
-    function renderInline(text, base) {
+    /* ---------------------------------------------------------------- 矢量图标 */
+// 一律用描边 SVG，跟界面同色（currentColor），不依赖 emoji 字体
+
+function svgBox(children, size) {
+  return h(
+    'svg',
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      strokeWidth: 1.8,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
+      style: { display: 'block', flex: '0 0 auto' },
+      'aria-hidden': 'true',
+    },
+    children,
+  )
+}
+
+const Ic = {
+  chevron: (size = 14) => svgBox(h('path', { d: 'M9 5l7 7-7 7' }), size),
+  folder: (size = 14) =>
+    svgBox(h('path', { d: 'M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2l2 2.2h7.8A2.5 2.5 0 0 1 21 9.7v7.8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z' }), size),
+  doc: (size = 14) =>
+    svgBox(
+      [
+        h('path', { key: 'a', d: 'M6.5 3.5h7L18 8v12.5h-11.5z' }),
+        h('path', { key: 'b', d: 'M13.5 3.5V8H18' }),
+        h('path', { key: 'c', d: 'M9 12h6M9 16h4' }),
+      ],
+      size,
+    ),
+  plus: (size = 14) => svgBox([h('path', { key: 'a', d: 'M12 5v14' }), h('path', { key: 'b', d: 'M5 12h14' })], size),
+  trash: (size = 14) =>
+    svgBox(
+      [
+        h('path', { key: 'a', d: 'M4 7h16' }),
+        h('path', { key: 'b', d: 'M9.5 7V4.8h5V7' }),
+        h('path', { key: 'c', d: 'M6.5 7l1 12.5h9L17.5 7' }),
+      ],
+      size,
+    ),
+  move: (size = 14) =>
+    svgBox(
+      [
+        h('path', { key: 'a', d: 'M3.5 12h11' }),
+        h('path', { key: 'b', d: 'M10.5 8l4 4-4 4' }),
+        h('path', { key: 'c', d: 'M19 4.5v15' }),
+      ],
+      size,
+    ),
+  search: (size = 13) =>
+    svgBox([h('circle', { key: 'a', cx: 10.5, cy: 10.5, r: 6 }), h('path', { key: 'b', d: 'M15 15l4.5 4.5' })], size),
+  close: (size = 13) => svgBox([h('path', { key: 'a', d: 'M6 6l12 12' }), h('path', { key: 'b', d: 'M18 6L6 18' })], size),
+  refresh: (size = 13) =>
+    svgBox(
+      [
+        h('path', { key: 'a', d: 'M20 12a8 8 0 1 1-2.6-5.9' }),
+        h('path', { key: 'b', d: 'M20 4.5v5h-5' }),
+      ],
+      size,
+    ),
+  pencil: (size = 12) =>
+    svgBox(
+      [
+        h('path', { key: 'a', d: 'M4.5 19.5h3.2L19 8.2l-3.2-3.2L4.5 16.3z' }),
+        h('path', { key: 'b', d: 'M14.6 6.2l3.2 3.2' }),
+      ],
+      size,
+    ),
+  restore: (size = 12) =>
+    svgBox(
+      [
+        h('path', { key: 'a', d: 'M4 12a8 8 0 1 0 8-8' }),
+        h('path', { key: 'b', d: 'M4 4.5v5h5' }),
+      ],
+      size,
+    ),
+  external: (size = 12) =>
+    svgBox(
+      [
+        h('path', { key: 'a', d: 'M13 5h6v6' }),
+        h('path', { key: 'b', d: 'M19 5l-9 9' }),
+        h('path', { key: 'c', d: 'M18 14v4.5H5.5V6H10' }),
+      ],
+      size,
+    ),
+}
+
+/** 把 React 树里的字符串按关键词切开，命中处包 <mark>（保留原结构）。 */
+function highlightTree(node, needle, color) {
+  const target = String(needle || '').trim()
+  if (!target) return node
+  const lowerTarget = target.toLowerCase()
+
+  const wrap = (text) => {
+    const lower = text.toLowerCase()
+    if (!lower.includes(lowerTarget)) return text
+    const parts = []
+    let from = 0
+    let index = lower.indexOf(lowerTarget, from)
+    let key = 0
+    while (index >= 0) {
+      if (index > from) parts.push(text.slice(from, index))
+      parts.push(
+        h(
+          'mark',
+          {
+            key: 'mk' + key,
+            style: { background: color, color: '#101418', borderRadius: 3, padding: '0 1px', scrollMarginTop: 120 },
+          },
+          text.slice(index, index + target.length),
+        ),
+      )
+      key += 1
+      from = index + target.length
+      index = lower.indexOf(lowerTarget, from)
+    }
+    if (from < text.length) parts.push(text.slice(from))
+    return parts
+  }
+
+  const walk = (value) => {
+    if (value == null || value === false || value === true) return value
+    if (typeof value === 'string' || typeof value === 'number') return wrap(String(value))
+    if (Array.isArray(value)) return value.map((child, index) => h(React.Fragment, { key: 'hl' + index }, walk(child)))
+    if (React.isValidElement(value)) {
+      const props = value.props || {}
+      if (!props.children) return value
+      return React.cloneElement(value, undefined, walk(props.children))
+    }
+    return value
+  }
+
+  return walk(node)
+}
+
+function renderInline(text, base) {
       const out = []
       let i = 0
       let buf = ''
@@ -1162,6 +1315,13 @@ window.__ModuleLoader__.load({
       const [opError, setOpError] = React.useState('')
       const [query, setQuery] = React.useState('')
       const [hits, setHits] = React.useState(null)
+      const [hitsOpen, setHitsOpen] = React.useState(false)
+      const [dragRel, setDragRel] = React.useState('')
+      const [dropRel, setDropRel] = React.useState('')
+      const [highlightColor, setHighlightColor] = React.useState('#ffd54a')
+      const [colorDraft, setColorDraft] = React.useState('#ffd54a')
+      const [activeHit, setActiveHit] = React.useState(null)
+      const contentRef = React.useRef(null)
 
       // 「移动到…」的候选：所有文件夹（含子文件夹）
       const folderOptions = React.useMemo(() => {
@@ -1203,6 +1363,17 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         void load()
       }, [])
+
+      // 跳到命中处：等 mark 渲染出来后滚到视口中间
+      React.useEffect(() => {
+        if (!activeHit) return undefined
+        const timer = setTimeout(() => {
+          const host = contentRef.current
+          const mark = host ? host.querySelector('mark') : null
+          if (mark && typeof mark.scrollIntoView === 'function') mark.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        }, 140)
+        return () => clearTimeout(timer)
+      }, [activeHit, selected, tab])
 
       /** 统一的写操作：POST → 重新拉目录 → 返回结果（失败写进 opError）。 */
       async function op(pathname, body) {
@@ -1258,6 +1429,7 @@ window.__ModuleLoader__.load({
         const text = query.trim()
         if (!text) {
           setHits(null)
+          setHitsOpen(false)
           return undefined
         }
         const timer = setTimeout(async () => {
@@ -1266,8 +1438,10 @@ window.__ModuleLoader__.load({
             if (!res.ok) throw new Error('HTTP ' + res.status)
             const json = await res.json()
             setHits(Array.isArray(json.hits) ? json.hits : [])
+            setHitsOpen(true)
           } catch {
             setHits([])
+            setHitsOpen(true)
           }
         }, 240)
         return () => clearTimeout(timer)
@@ -1294,8 +1468,30 @@ window.__ModuleLoader__.load({
           const info = await res.json()
           setPathInfo(info)
           setPathDraft((draft) => (draft && draft !== info.root ? draft : info.root))
+          if (typeof info.highlightColor === 'string') {
+            setHighlightColor(info.highlightColor)
+            setColorDraft(info.highlightColor)
+          }
         } catch (err) {
           setPathInfo({ error: String((err && err.message) || err) })
+        }
+      }
+
+      /** 保存搜索高亮色。 */
+      async function saveHighlight(color) {
+        try {
+          const res = await fetch('/teach/api/config', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ highlightColor: color }),
+          })
+          const info = await res.json()
+          if (!res.ok) throw new Error(info.error || 'HTTP ' + res.status)
+          setHighlightColor(info.highlightColor || color)
+          setColorDraft(info.highlightColor || color)
+          setPathInfo((prev) => ({ ...(prev || {}), highlightColor: info.highlightColor || color, error: '' }))
+        } catch (err) {
+          setPathInfo((prev) => ({ ...(prev || {}), error: String((err && err.message) || err) }))
         }
       }
 
@@ -1601,20 +1797,67 @@ window.__ModuleLoader__.load({
           const isFolder = node.type === 'folder'
           const open = Boolean(expanded[node.rel])
           const active = !isFolder && node.rel === selected
+          const dragging = dragRel === node.rel
+          const dropping = dropRel === node.rel
+          const parentOf = (rel) => rel.split('/').slice(0, -1).join('/')
           return h(
             React.Fragment,
             { key: node.rel },
             h(
               'div',
-              { style: { ...S.treeRow(active), paddingLeft: 6 + depth * 14 } },
+              {
+                draggable: true,
+                onDragStart: (event) => {
+                  setDragRel(node.rel)
+                  try {
+                    event.dataTransfer.setData('text/plain', node.rel)
+                    event.dataTransfer.effectAllowed = 'move'
+                  } catch {
+                    // 老浏览器忽略
+                  }
+                },
+                onDragEnd: () => {
+                  setDragRel('')
+                  setDropRel('')
+                },
+                onDragOver: (event) => {
+                  if (!dragRel || dragRel === node.rel) return
+                  if (dragRel.startsWith(node.rel + '/')) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  if (dropRel !== node.rel) setDropRel(node.rel)
+                },
+                onDragLeave: () => {
+                  if (dropRel === node.rel) setDropRel('')
+                },
+                onDrop: (event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  const from = dragRel
+                  setDropRel('')
+                  setDragRel('')
+                  if (!from || from === node.rel) return
+                  void moveCourse(from, isFolder ? node.rel : parentOf(node.rel))
+                },
+                style: {
+                  ...S.treeRow(active),
+                  paddingLeft: 4 + depth * 16,
+                  opacity: dragging ? 0.4 : 1,
+                  background: dropping ? C.layer2 : active ? C.layer2 : 'transparent',
+                  boxShadow: dropping ? 'inset 0 0 0 1px ' + C.brand : active ? 'inset 0 0 0 1px ' + C.brand : 'none',
+                },
+              },
               h(
                 'span',
                 {
-                  style: { ...S.treeCaret, opacity: isFolder ? 1 : 0.25 },
+                  style: S.treeCaret,
                   onClick: () => isFolder && setExpanded((prev) => ({ ...prev, [node.rel]: !open })),
                 },
-                isFolder ? (open ? '▾' : '▸') : '·',
+                isFolder
+                  ? h('span', { style: { display: 'block', transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .12s' } }, Ic.chevron(14))
+                  : null,
               ),
+              h('span', { style: S.treeIcon }, isFolder ? Ic.folder(14) : Ic.doc(14)),
               h(
                 'span',
                 {
@@ -1646,7 +1889,7 @@ window.__ModuleLoader__.load({
                         setFolderName('')
                       },
                     },
-                    '＋',
+                    Ic.plus(13),
                   )
                 : h(
                     'button',
@@ -1659,7 +1902,7 @@ window.__ModuleLoader__.load({
                         setMoveTo('')
                       },
                     },
-                    '↦',
+                    Ic.move(13),
                   ),
               h(
                 'button',
@@ -1670,7 +1913,7 @@ window.__ModuleLoader__.load({
                   onClick: () =>
                     setDeleteFor({ rel: node.rel, name: isFolder ? node.name : node.lesson?.title || node.name, folder: isFolder }),
                 },
-                '🗑',
+                Ic.trash(13),
               ),
             ),
             isFolder && open ? node.children.map((child) => nodeRow(child, depth + 1)) : null,
@@ -1679,7 +1922,22 @@ window.__ModuleLoader__.load({
 
         const aside = h(
           'div',
-          { style: S.aside },
+          {
+            style: S.aside,
+            onDragOver: (event) => {
+              if (!dragRel) return
+              event.preventDefault()
+              if (dropRel !== '__root__') setDropRel('__root__')
+            },
+            onDrop: (event) => {
+              if (!dragRel) return
+              event.preventDefault()
+              const from = dragRel
+              setDropRel('')
+              setDragRel('')
+              if (from) void moveCourse(from, '')
+            },
+          },
           h(
             'div',
             { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px 8px' } },
@@ -1730,18 +1988,49 @@ window.__ModuleLoader__.load({
         const searchBox = h(
           'div',
           { style: { position: 'relative', width: 232, marginLeft: 'auto' } },
-          h('span', { style: S.searchIcon }, '🔍'),
+          h('span', { style: S.searchIcon }, Ic.search(13)),
           h('input', {
             value: query,
             placeholder: t.searchPlaceholder,
             style: S.searchInput,
-            onChange: (event) => setQuery(event.target.value),
+            onChange: (event) => {
+              setQuery(event.target.value)
+              setHitsOpen(true)
+            },
             onKeyDown: (event) => {
-              if (event.key === 'Escape') setQuery('')
+              if (event.key === 'Escape') {
+                setQuery('')
+                setHitsOpen(false)
+                setActiveHit(null)
+                return
+              }
+              // 回车 = 跳到第一条命中
+              if (event.key === 'Enter' && hits && hits.length) {
+                const hit = hits[0]
+                setTrashView(false)
+                setSelected(hit.rel)
+                setTab(/\.(png|jpe?g|gif|webp)$/i.test(hit.file || '') ? 'images' : 'doc')
+                setHitsOpen(false)
+                setActiveHit(hit)
+              }
             },
           }),
-          query ? h('button', { type: 'button', style: S.searchClear, onClick: () => setQuery('') }, '×') : null,
-          hits
+          query
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  style: S.searchClear,
+                  onClick: () => {
+                    setQuery('')
+                    setHitsOpen(false)
+                    setActiveHit(null)
+                  },
+                },
+                Ic.close(11),
+              )
+            : null,
+          hits && hitsOpen
             ? h(
                 'div',
                 { style: S.searchPop },
@@ -1757,7 +2046,8 @@ window.__ModuleLoader__.load({
                             setTrashView(false)
                             setSelected(hit.rel)
                             setTab(/\.(png|jpe?g|gif|webp)$/i.test(hit.file || '') ? 'images' : 'doc')
-                            setQuery('')
+                            setHitsOpen(false)
+                            setActiveHit(hit)
                           },
                         },
                         h('div', { style: { fontSize: 12.5, fontWeight: 550, color: C.text } }, hit.title),
@@ -1839,7 +2129,7 @@ window.__ModuleLoader__.load({
               'div',
               { style: S.meta },
               h('span', null, t.root + '：' + lesson.dir),
-              h('span', null, '📁 ' + (lesson.folders.join(' · ') || '—')),
+              h('span', null, t.foldersLabel + (lesson.folders.join(' · ') || '—')),
               lesson.mtime ? h('span', null, new Date(lesson.mtime).toLocaleString()) : null,
             ),
             h(
@@ -1859,7 +2149,7 @@ window.__ModuleLoader__.load({
           let pane = null
           if (tab === 'doc') {
             if (doc.status === 'ready') {
-              pane = h('div', { style: S.md }, renderMarkdown(doc.text, lesson.dir))
+              pane = h('div', { style: S.md }, highlightTree(renderMarkdown(doc.text, lesson.dir), query, highlightColor))
             } else if (doc.status === 'loading') {
               pane = h('div', { style: { color: C.dim, fontSize: 13 } }, t.loading)
             } else if (doc.status === 'empty') {
@@ -1931,7 +2221,7 @@ window.__ModuleLoader__.load({
                 rows.push(
                   rowBtn(
                     'f' + name,
-                    '📁',
+                    Ic.folder(14),
                     name + '/',
                     () => void openPath(lesson.dir + '/' + name),
                     h('span', { style: S.chip }, t.open),
@@ -1942,13 +2232,13 @@ window.__ModuleLoader__.load({
             if (lesson.docs.length) {
               rows.push(h('div', { key: 'dh', style: { ...S.asideHead, paddingLeft: 0, marginTop: 10 } }, t.docs))
               lesson.docs.forEach((entry) =>
-                rows.push(rowBtn('d' + entry.path, '📄', entry.name, () => void previewDoc(entry), h('span', { style: S.chip }, t.preview))),
+                rows.push(rowBtn('d' + entry.path, Ic.doc(14), entry.name, () => void previewDoc(entry), h('span', { style: S.chip }, t.preview))),
               )
             }
             if (lesson.extras.length) {
               rows.push(h('div', { key: 'eh', style: { ...S.asideHead, paddingLeft: 0, marginTop: 10 } }, t.extras))
               lesson.extras.forEach((entry) =>
-                rows.push(rowBtn('e' + entry.path, '🧾', entry.name, () => void previewRaw(entry), h('span', { style: S.chip }, t.preview))),
+                rows.push(rowBtn('e' + entry.path, Ic.doc(14), entry.name, () => void previewRaw(entry), h('span', { style: S.chip }, t.preview))),
               )
             }
             rows.push(h('div', { key: 'hint', style: { ...S.toolWhat, marginTop: 12 } }, t.projectHint))
@@ -1958,7 +2248,7 @@ window.__ModuleLoader__.load({
           content = h('div', null, head, pane)
         }
 
-        body = h('div', { style: S.body }, aside, h('div', { style: S.main }, content))
+        body = h('div', { style: S.body }, aside, h('div', { style: S.main, ref: contentRef }, content))
       }
 
       const toolsCard = toolsOpen
@@ -1969,7 +2259,7 @@ window.__ModuleLoader__.load({
               'div',
               { style: S.toolsHead },
               h('span', { style: S.toolsTitle }, t.toolsTitle + (lesson ? ' · ' + lesson.title : '')),
-              h('button', { type: 'button', style: S.iconBtn, onClick: () => setToolsOpen(false), title: t.close }, '×'),
+              h('button', { type: 'button', style: S.iconBtn, onClick: () => setToolsOpen(false), title: t.close }, Ic.close(13)),
             ),
             lesson && lesson.tools && lesson.tools.length
               ? lesson.tools.map((tool) =>
@@ -1994,7 +2284,7 @@ window.__ModuleLoader__.load({
               'div',
               { style: S.toolsHead },
               h('span', { style: S.toolsTitle }, t.toolboxTitle),
-              h('button', { type: 'button', style: S.iconBtn, onClick: () => setToolboxOpen(false) }, '×'),
+              h('button', { type: 'button', style: S.iconBtn, onClick: () => setToolboxOpen(false) }, Ic.close(13)),
             ),
             h('div', { style: { ...S.toolWhat, marginBottom: 4 } }, t.toolboxHint),
             toolbox
@@ -2071,7 +2361,7 @@ window.__ModuleLoader__.load({
                               setNoteDraft(note)
                             },
                           },
-                          editing ? '×' : '✎',
+                          editing ? Ic.close(12) : Ic.pencil(12),
                         ),
                       ),
                       editing
@@ -2156,7 +2446,7 @@ window.__ModuleLoader__.load({
                 'div',
                 { style: S.toolsHead },
                 h('span', { style: S.toolsTitle }, rawView.name),
-                h('button', { type: 'button', style: S.iconBtn, onClick: () => setRawView(null) }, '×'),
+                h('button', { type: 'button', style: S.iconBtn, onClick: () => setRawView(null) }, Ic.close(13)),
               ),
               h('pre', { style: S.rawBox }, rawView.text || t.emptyPreview),
             ),
@@ -2171,7 +2461,7 @@ window.__ModuleLoader__.load({
               'div',
               { style: S.toolsHead },
               h('span', { style: S.toolsTitle }, t.settingsTitle),
-              h('button', { type: 'button', style: S.iconBtn, onClick: () => setSettingsOpen(false) }, '×'),
+              h('button', { type: 'button', style: S.iconBtn, onClick: () => setSettingsOpen(false) }, Ic.close(13)),
             ),
             h('div', { style: S.toolWhat }, t.archivePath),
             h(
@@ -2189,7 +2479,7 @@ window.__ModuleLoader__.load({
                   if (event.key === 'Enter') void savePathConfig()
                 },
               }),
-              h('button', { type: 'button', style: S.iconBtn, title: t.reset || 'reset', onClick: () => void loadPathConfig() }, '↺'),
+              h('button', { type: 'button', style: S.iconBtn, title: t.reset || 'reset', onClick: () => void loadPathConfig() }, Ic.refresh(13)),
               h('button', { type: 'button', style: S.primaryBtn, onClick: () => void savePathConfig() }, t.save),
             ),
             h('div', { style: { ...S.toolWhat, marginTop: 8 } }, t.pathHint),
@@ -2199,6 +2489,43 @@ window.__ModuleLoader__.load({
               { style: { display: 'flex', gap: 10, alignItems: 'center', marginTop: 10 } },
               h('button', { type: 'button', style: S.btn, onClick: () => void openPath('.') }, t.openFolder),
               pathSaved ? h('span', { style: { ...S.toolWhat, color: C.ok, marginTop: 0 } }, t.pathSaved) : null,
+            ),
+            h('div', { style: { height: 1, background: C.line, margin: '16px 0 14px' } }),
+            h('div', { style: S.toolWhat }, t.highlightLabel),
+            h(
+              'div',
+              { style: { display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 } },
+              h('input', {
+                type: 'color',
+                value: colorDraft,
+                style: {
+                  width: 46,
+                  height: 28,
+                  padding: 0,
+                  border: '1px solid ' + C.line2,
+                  borderRadius: 8,
+                  background: 'transparent',
+                  cursor: 'pointer',
+                },
+                onChange: (event) => setColorDraft(event.target.value),
+              }),
+              h('span', { style: { ...S.toolWhat, marginTop: 0, fontVariantNumeric: 'tabular-nums' } }, colorDraft),
+              h(
+                'span',
+                {
+                  style: {
+                    background: colorDraft,
+                    color: '#101418',
+                    borderRadius: 3,
+                    padding: '0 3px',
+                    fontSize: 11.5,
+                  },
+                },
+                '预览',
+              ),
+              h('div', { style: { flex: 1 } }),
+              h('button', { type: 'button', style: S.btnSm, onClick: () => { setColorDraft('#ffd54a'); void saveHighlight('#ffd54a') } }, t.resetColor),
+              h('button', { type: 'button', style: S.btnSm, onClick: () => void saveHighlight(colorDraft) }, t.save),
             ),
           )
         : null

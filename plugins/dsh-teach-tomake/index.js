@@ -443,6 +443,8 @@ const MENTOR_PROMPT = [
   '产出归档到课程仓库的 0XX-主题\\ 文件夹（out/ 成品、shots/ 原图、tools.json 工具清单）并更新索引。',
 ].join('\n')
 
+const DEFAULT_HIGHLIGHT = '#ffd54a'
+
 export function apply(ctx, config = {}) {
   const defaultRoot = typeof config?.root === 'string' && config.root.trim() ? path.resolve(config.root.trim()) : DEFAULT_ROOT
   const patchFile = ctx.get?.('profileContext')?.directory
@@ -574,24 +576,55 @@ export function apply(ctx, config = {}) {
 
       if (pathname === '/teach/api/config') {
         if (req.method === 'GET') {
-          sendJson(res, 200, { root, defaultRoot, exists: existsSync(root), configFile })
+          const saved = await readConfigFile()
+          sendJson(res, 200, {
+            root,
+            defaultRoot,
+            exists: existsSync(root),
+            configFile,
+            highlightColor: typeof saved?.highlightColor === 'string' ? saved.highlightColor : DEFAULT_HIGHLIGHT,
+          })
           return
         }
         if (req.method === 'POST') {
           const body = await readBody(req)
-          const next = String(body?.root ?? '').trim()
-          if (!next || !path.isAbsolute(next)) {
-            sendJson(res, 400, { ok: false, error: '需要一个绝对路径，例如 D:\\导师模式' })
+          const patch = {}
+          if (typeof body?.highlightColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(body.highlightColor)) {
+            patch.highlightColor = body.highlightColor
+          }
+          if (typeof body?.root === 'string') {
+            const next = body.root.trim()
+            if (!next || !path.isAbsolute(next)) {
+              sendJson(res, 400, { ok: false, error: '需要一个绝对路径，例如 D:\\导师模式' })
+              return
+            }
+            try {
+              await mkdir(next, { recursive: true })
+            } catch (error) {
+              sendJson(res, 500, { ok: false, error: String(error?.message ?? error) })
+              return
+            }
+            patch.root = next
+          }
+          if (!Object.keys(patch).length) {
+            sendJson(res, 400, { ok: false, error: '没有可保存的字段' })
             return
           }
           try {
-            await mkdir(next, { recursive: true })
-            await writeFile(configFile, JSON.stringify({ root: next, updatedAt: new Date().toISOString() }, null, 2) + '\n', 'utf8')
+            await writeConfigFile(patch)
           } catch (error) {
             sendJson(res, 500, { ok: false, error: String(error?.message ?? error) })
             return
           }
-          sendJson(res, 200, { ok: true, root: path.resolve(next), defaultRoot, exists: true, configFile })
+          const saved = await readConfigFile()
+          sendJson(res, 200, {
+            ok: true,
+            root: await currentRoot(),
+            defaultRoot,
+            exists: true,
+            configFile,
+            highlightColor: typeof saved?.highlightColor === 'string' ? saved.highlightColor : DEFAULT_HIGHLIGHT,
+          })
           return
         }
       }

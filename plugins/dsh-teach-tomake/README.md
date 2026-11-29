@@ -28,8 +28,11 @@ plugin_manager set_bundle -target dsh-teach-tomake -enabled true  # 在 dsh 里�
 
 侧栏入口会一直显示；点进去就是「我这次又学了什么」的清单：
 
-- 左边：按序号排的课程（`001-Godot-平台跳跃` …）
-- 右边三页签：**教程**（md 渲染，表格/代码块/图片都在）、**成品图**（标注图、代码卡）、**工程**（目录、文档、标注源文件）
+- 左栏是**目录树**：文件夹可嵌套、可折叠，层级按 16px 缩进；课程/文件夹都能**拖拽**改父子级（拖到文件夹 = 移进去，拖到空白 = 回根目录）
+- 顶栏「＋ 新建文件夹」「回收站 (n)」；文件行尾 ＋ 建子文件夹、课程行尾 ↦ 选目标移动、🗑 进回收站
+- 右栏三页签：**教程**（md 渲染，表格/代码块/图片都在）、**成品图**（标注图、代码卡）、**工程**（目录、文档、标注源文件）
+- 标签行右侧是**搜索框**：搜课程名 / 文件名 / md 正文，命中词按设置里的颜色高亮；点结果或按回车跳过去，搜索词留在框里，清空即取消高亮
+- 全部图标是描边 SVG（不用 emoji），按钮统一 28 / 22 / 26 三档高度
 - 成品图点一下就是全屏看图：滚轮缩放、拖动平移、双击 2×、`+`/`-`/`1:1`、`Esc` 关闭；右上角「原图」直接开原文件
 - 顶栏「工具」是独立小窗：读课程根目录的 `tools.json`，列出这门课用了哪些工具、各自干什么
 - 顶栏「设置」里能改**归档文件夹**：改完立刻切到新位置，并写进 `~\.dsh\dsh-teach-tomake.json`（`root` 字段，导师会话也读这个值）
@@ -91,10 +94,13 @@ config:
 
 | 路径 | 返回 |
 |---|---|
-| `GET /teach/api/lessons` | `{ root, generatedAt, index, lessons: [{ id, seq, title, docs[], images[], extras[], tools[], folders[], mtime }] }` |
-| `GET /teach/file?p=<相对路径>` | 课程文件夹里的原始文件；越出 root 的路径直接 403 |
-| `GET /teach/api/config` | `{ root, defaultRoot, exists, configFile }` |
-| `POST /teach/api/config` | 保存 `{ root }`，会自动创建目录 |
+| `GET /teach/api/lessons` | 课程树 + 回收站 + README 索引 |
+| `GET /teach/api/search?q=` | 标题 / 文件名 / 正文命中（≤40 条，带片段） |
+| `POST /teach/api/folder` | 新建文件夹 `{parent, name}` |
+| `POST /teach/api/move` | 移动 `{from, to}`（`to` 为空 = 根目录） |
+| `POST /teach/api/trash` / `restore` / `purge` | 回收站：进站 / 还原 / 永久删除 |
+| `GET /teach/api/config` | `{ root, defaultRoot, exists, configFile, highlightColor }` |
+| `POST /teach/api/config` | 保存 `{ root }` 或 `{ highlightColor }` |
 | `GET/POST /teach/api/toolbox` | 工具箱读写 |
 | `GET/POST /teach/api/mode` | 导师模式开关；GET 里 `registered` 表示提示段当前是否挂在 system prompt 上 |
 | `POST /teach/api/pick` | 弹系统选择框（`{kind:"file"\|"dir"}`），返回选中路径；`{dryRun:true}` 只验证不弹窗 |
