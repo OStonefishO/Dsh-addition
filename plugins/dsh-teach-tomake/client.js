@@ -619,7 +619,45 @@ window.__ModuleLoader__.load({
       md: { fontSize: 13.5, lineHeight: '1.75', maxWidth: 980 },
       mdH: { fontWeight: 650, margin: '22px 0 10px', lineHeight: '1.35' },
       mdP: { margin: '10px 0' },
-      mdImg: {
+      mdFig: {
+        display: 'inline-block',
+        padding: '0 7px',
+        height: 20,
+        lineHeight: '20px',
+        borderRadius: 6,
+        border: '1px solid ' + C.line2,
+        background: 'rgba(58,160,255,0.10)',
+        color: C.brand,
+        fontSize: 11.5,
+        cursor: 'pointer',
+        margin: '0 2px',
+      },      mdEmbed: { display: 'block', margin: '8px 0' },
+      mdWiki: {
+        color: C.brand,
+        borderBottom: '1px dashed ' + C.brand,
+        padding: '0 1px',
+        cursor: 'help',
+      },
+      mdMark: { background: 'rgba(255,213,74,0.28)', color: 'inherit', padding: '0 2px', borderRadius: 3 },
+      mdTag: {
+        display: 'inline-block',
+        padding: '0 6px',
+        height: 17,
+        lineHeight: '17px',
+        borderRadius: 999,
+        background: 'rgba(58,160,255,0.14)',
+        color: C.brand,
+        fontSize: 11,
+      },
+      mdCallout: {
+        margin: '12px 0',
+        padding: '10px 12px',
+        borderRadius: 10,
+        border: '1px solid ' + C.line2,
+        borderLeft: '3px solid ' + C.brand,
+        background: 'rgba(58,160,255,0.06)',
+      },
+      mdCalloutHead: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600 },      mdImg: {
         display: 'block',
         maxWidth: '100%',
         borderRadius: 10,
@@ -1103,7 +1141,7 @@ function highlightTree(node, needle, color) {
   return walk(node)
 }
 
-function renderInline(text, base) {
+function renderInline(text, base, images) {
       const out = []
       let i = 0
       let buf = ''
@@ -1126,6 +1164,111 @@ function renderInline(text, base) {
             continue
           }
         }
+        // 「图 03」/「见图 3」→ 点击跳到成品图
+        if (c === '图' || (c === '见' && src[i + 1] === '图')) {
+          const figure = /^(见图|图)\s?(\d{1,3})(?![\d.])/.exec(src.slice(i))
+          if (figure) {
+            flush()
+            const token = String(Number(figure[2])).padStart(2, '0')
+            out.push(
+              h(
+                'button',
+                {
+                  key: 'fig' + k++,
+                  type: 'button',
+                  style: S.mdFig,
+                  title: '跳到成品图 ' + token,
+                  onClick: (event) => {
+                    event.preventDefault()
+                    if (typeof window.__dmJumpToImage === 'function') window.__dmJumpToImage(token)
+                  },
+                },
+                '图 ' + token,
+              ),
+            )
+            i += figure[0].length
+            continue
+          }
+        }
+        // Obsidian 内嵌 ![[图片.png]] / ![[图片.png|300]]
+        if (c === '!' && src[i + 1] === '[' && src[i + 2] === '[') {
+          const close = src.indexOf(']]', i + 3)
+          if (close > i) {
+            flush()
+            const raw = src.slice(i + 3, close)
+            const [targetRaw, sizeRaw] = raw.split('|')
+            const target = String(targetRaw || '').trim()
+            const width = Number(sizeRaw) > 0 ? Number(sizeRaw) : 0
+            const href = resolveObsidianAsset(target, base, images)
+            const isImage = /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(target)
+            out.push(
+              isImage
+                ? h(
+                    'a',
+                    {
+                      key: 'emb' + k++,
+                      href,
+                      title: target + ' · 点击跳到成品图',
+                      style: { display: 'inline-block' },
+                      onClick: (event) => {
+                        if (typeof window.__dmJumpToImage === 'function') {
+                          event.preventDefault()
+                          window.__dmJumpToImage(target)
+                        }
+                      },
+                    },
+                    h('img', { src: href, alt: target, style: width ? { ...S.mdImg, width } : S.mdImg }),
+                  )
+                : h('span', { key: 'embw' + k++, style: S.mdWiki }, target),
+            )
+            i = close + 2
+            continue
+          }
+        }
+        // Obsidian 双链 [[笔记]] / [[笔记|别名]]
+        if (c === '[' && src[i + 1] === '[') {
+          const close = src.indexOf(']]', i + 2)
+          if (close > i) {
+            flush()
+            const raw = src.slice(i + 2, close)
+            const [targetRaw, aliasRaw] = raw.split('|')
+            const target = String(targetRaw || '').trim()
+            const label = String(aliasRaw || targetRaw || '').trim()
+            out.push(
+              h('span', { key: 'wl' + k++, style: S.mdWiki, title: 'Obsidian 双链：' + target }, label || target),
+            )
+            i = close + 2
+            continue
+          }
+        }
+        // ==高亮==
+        if (c === '=' && src[i + 1] === '=') {
+          const end = src.indexOf('==', i + 2)
+          if (end > i + 2) {
+            flush()
+            out.push(h('mark', { key: 'mk' + k++, style: S.mdMark }, src.slice(i + 2, end)))
+            i = end + 2
+            continue
+          }
+        }
+        // %%注释%% 整段丢掉
+        if (c === '%' && src[i + 1] === '%') {
+          const end = src.indexOf('%%', i + 2)
+          if (end > i) {
+            i = end + 2
+            continue
+          }
+        }
+        // #标签（前面必须是空白或行首，避免吃掉标题）
+        if (c === '#' && (i === 0 || /\s/.test(src[i - 1]))) {
+          const tag = /^#([\p{L}\p{N}_/-]+)/u.exec(src.slice(i))
+          if (tag) {
+            flush()
+            out.push(h('span', { key: 'tg' + k++, style: S.mdTag }, '#' + tag[1]))
+            i += tag[0].length
+            continue
+          }
+        }
         if (c === '!' && src[i + 1] === '[') {
           const close = src.indexOf(']', i + 2)
           const open = close >= 0 ? src.indexOf('(', close) : -1
@@ -1137,7 +1280,18 @@ function renderInline(text, base) {
             out.push(
               h(
                 'a',
-                { key: 'im' + k++, href, target: '_blank', rel: 'noreferrer', title: alt },
+                {
+                  key: 'im' + k++,
+                  href,
+                  title: alt + ' · 点击跳到成品图',
+                  style: { display: 'inline-block' },
+                  onClick: (event) => {
+                    if (typeof window.__dmJumpToImage === 'function') {
+                      event.preventDefault()
+                      window.__dmJumpToImage(alt || src.slice(open + 1, end))
+                    }
+                  },
+                },
                 h('img', { src: href, alt, style: S.mdImg }),
               ),
             )
@@ -1178,9 +1332,25 @@ function renderInline(text, base) {
       return out
     }
 
+    /** ![[x.png]] 先按课程里的图片名匹配，再依次试 out/、shots/、笔记同目录 */
+    function resolveObsidianAsset(name, base, images) {
+      const clean = String(name || '').trim().replace(/^\.?\//, '')
+      const list = Array.isArray(images) ? images : []
+      const needle = clean.toLowerCase()
+      const hit = list.find((item) => {
+        const path = String(item.path || '')
+        return path === clean || path.endsWith('/' + clean) || String(item.name || '').toLowerCase() === needle
+      })
+      if (hit) return fileUrl(hit.path)
+      for (const prefix of ['out/', 'shots/']) {
+        const found = list.find((item) => String(item.path || '').endsWith('/' + prefix + clean))
+        if (found) return fileUrl(found.path)
+      }
+      return resolveSrc(clean, base)
+    }
     const TABLE_SEP = /^\s*\|?[\s:|-]+\|[\s:|-]*$/
 
-    function renderMarkdown(text, base) {
+    function renderMarkdown(text, base, images) {
       const lines = String(text ?? '')
         .replace(/\r\n/g, '\n')
         .split('\n')
@@ -1224,12 +1394,12 @@ function renderInline(text, base) {
               h(
                 'table',
                 { style: S.table },
-                h('thead', null, h('tr', null, head.map((cell, ci) => h('th', { key: ci, style: S.th }, renderInline(cell, base))))),
+                h('thead', null, h('tr', null, head.map((cell, ci) => h('th', { key: ci, style: S.th }, renderInline(cell, base, images))))),
                 h(
                   'tbody',
                   null,
                   rows.map((row, ri) =>
-                    h('tr', { key: ri }, row.map((cell, ci) => h('td', { key: ci, style: S.td }, renderInline(cell, base)))),
+                    h('tr', { key: ri }, row.map((cell, ci) => h('td', { key: ci, style: S.td }, renderInline(cell, base, images)))),
                   ),
                 ),
               ),
@@ -1243,7 +1413,7 @@ function renderInline(text, base) {
           const level = heading[1].length
           const size = [24, 19.5, 17, 15.5, 14.5, 13.5][level - 1]
           blocks.push(
-            h('h' + level, { key: 'h' + blocks.length, style: { ...S.mdH, fontSize: size } }, renderInline(heading[2], base)),
+            h('h' + level, { key: 'h' + blocks.length, style: { ...S.mdH, fontSize: size } }, renderInline(heading[2], base, images)),
           )
           i += 1
           continue
@@ -1255,13 +1425,35 @@ function renderInline(text, base) {
           continue
         }
 
+        // Obsidian callout：> [!note] 标题
+        const callout = /^\s*>\s*\[!([^\]]+)\]\s*(.*)$/.exec(line)
+        if (callout) {
+          const kind = String(callout[1] || 'note').trim().toLowerCase()
+          const title = String(callout[2] || kind).trim()
+          i += 1
+          const body = []
+          while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+            body.push(lines[i].replace(/^\s*>\s?/, ''))
+            i += 1
+          }
+          blocks.push(
+            h(
+              'div',
+              { key: 'co' + blocks.length, style: S.mdCallout },
+              h('div', { style: S.mdCalloutHead }, h('span', { style: S.mdTag }, kind), h('span', null, title)),
+              h('div', { style: { marginTop: 6 } }, renderInline(body.join(' '), base, images)),
+            ),
+          )
+          continue
+        }
+
         if (/^\s*>\s?/.test(line)) {
           const quote = []
           while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
             quote.push(lines[i].replace(/^\s*>\s?/, ''))
             i += 1
           }
-          blocks.push(h('blockquote', { key: 'q' + blocks.length, style: S.quote }, renderInline(quote.join(' '), base)))
+          blocks.push(h('blockquote', { key: 'q' + blocks.length, style: S.quote }, renderInline(quote.join(' '), base, images)))
           continue
         }
 
@@ -1272,7 +1464,21 @@ function renderInline(text, base) {
             i += 1
           }
           blocks.push(
-            h('ul', { key: 'ul' + blocks.length, style: S.mdList }, items.map((item, ii) => h('li', { key: ii, style: S.mdLi }, renderInline(item, base)))),
+            h(
+              'ul',
+              { key: 'ul' + blocks.length, style: S.mdList },
+              items.map((item, ii) => {
+                const task = /^\[([ xX])\]\s*(.*)$/.exec(item)
+                if (!task) return h('li', { key: ii, style: S.mdLi }, renderInline(item, base, images))
+                const done = task[1].toLowerCase() === 'x'
+                return h(
+                  'li',
+                  { key: ii, style: { ...S.mdLi, listStyle: 'none', display: 'flex', gap: 6, alignItems: 'flex-start' } },
+                  h('span', { style: { color: done ? C.brand : C.dim, flex: '0 0 auto' } }, done ? '☑' : '☐'),
+                  h('span', { style: done ? { textDecoration: 'line-through', color: C.dim } : null }, renderInline(task[2], base, images)),
+                )
+              }),
+            ),
           )
           continue
         }
@@ -1284,7 +1490,7 @@ function renderInline(text, base) {
             i += 1
           }
           blocks.push(
-            h('ol', { key: 'ol' + blocks.length, style: S.mdList }, items.map((item, ii) => h('li', { key: ii, style: S.mdLi }, renderInline(item, base)))),
+            h('ol', { key: 'ol' + blocks.length, style: S.mdList }, items.map((item, ii) => h('li', { key: ii, style: S.mdLi }, renderInline(item, base, images)))),
           )
           continue
         }
@@ -1305,7 +1511,7 @@ function renderInline(text, base) {
           para.push(lines[i])
           i += 1
         }
-        blocks.push(h('p', { key: 'p' + blocks.length, style: S.mdP }, renderInline(para.join(' '), base)))
+        blocks.push(h('p', { key: 'p' + blocks.length, style: S.mdP }, renderInline(para.join(' '), base, images)))
       }
       return blocks
     }
@@ -1682,6 +1888,32 @@ function MentorPage(props) {
         await op('purge', { id })
       }
 
+      // 「图 03」这类引用 → 跳到成品图并直接打开查看器
+      React.useEffect(() => {
+        window.__dmJumpToImage = (token) => {
+          const current = ((catalog && catalog.lessons) || []).find((item) => item.id === selected)
+          const images = (current && current.images) || []
+          const needle = String(token || '').trim().toLowerCase()
+          if (!needle || !images.length) return
+          let index = images.findIndex((item) => {
+            const name = String(item.name || '').toLowerCase()
+            const path = String(item.path || '').toLowerCase()
+            return name === needle || path === needle || path.endsWith('/' + needle)
+          })
+          if (index < 0) {
+            index = images.findIndex((item) => String(item.name || '').toLowerCase().startsWith(needle))
+          }
+          if (index < 0) return
+          setTrashView(false)
+          setTab('images')
+          setViewerIndex(index)
+          setZoom(1)
+          setPan({ x: 0, y: 0 })
+        }
+        return () => {
+          window.__dmJumpToImage = null
+        }
+      }, [catalog, selected])
       // 看图时的快捷键：+ / - / 0 / ← → / Esc
       React.useEffect(() => {
         if (viewerIndex < 0) return undefined
@@ -2682,7 +2914,7 @@ function MentorPage(props) {
           let pane = null
           if (tab === 'doc') {
             if (doc.status === 'ready') {
-              pane = h('div', { style: S.md }, highlightTree(renderMarkdown(doc.text, lesson.dir), query, highlightColor))
+              pane = h('div', { style: S.md }, highlightTree(renderMarkdown(doc.text, lesson.dir, lesson.images), query, highlightColor))
             } else if (doc.status === 'loading') {
               pane = h('div', { style: { color: C.dim, fontSize: 13 } }, t.loading)
             } else if (doc.status === 'empty') {
@@ -3493,7 +3725,7 @@ function MentorPage(props) {
                       background: C.layer1,
                     },
                   },
-                  h('div', { style: S.md }, renderMarkdown(docEditor.text, lesson ? lesson.dir : '')),
+                  h('div', { style: S.md }, renderMarkdown(docEditor.text, lesson ? lesson.dir : '', lesson ? lesson.images : [])),
                 ),
               ),
               opError ? h('div', { style: { ...S.errBox, marginTop: 10 } }, opError) : null,

@@ -142,6 +142,77 @@ async function readTrash(root) {
   }
 }
 
+/** 导入 .md 时顺带把里面引用的图片搬进 out/，并把标准 md 图片路径改写过去 */
+async function adaptImportedDoc(lessonAbs, destAbs, srcAbs) {
+  const outDir = path.join(lessonAbs, 'out')
+  await mkdir(outDir, { recursive: true })
+  const srcDir = path.dirname(srcAbs)
+  const searchDirs = [
+    srcDir,
+    path.join(srcDir, '附件'),
+    path.join(srcDir, 'assets'),
+    path.join(srcDir, 'attachments'),
+    path.join(srcDir, 'images'),
+    path.dirname(srcDir),
+  ]
+  const locate = (name) => {
+    for (const dir of searchDirs) {
+      const candidate = path.join(dir, name)
+      try {
+        if (existsSync(candidate) && statSync(candidate).isFile()) return candidate
+      } catch {
+        // 忽略
+      }
+    }
+    return ''
+  }
+  let text = await readFile(destAbs, 'utf8')
+  const copied = new Set()
+  const missing = []
+
+  // Obsidian 内嵌：![[图片.png]] / ![[图片.png|300]]
+  const embedRe = /!\[\[([^\]|]+\.(?:png|jpe?g|gif|webp|svg|bmp))(\|[^\]]*)?\]\]/gi
+  let match = embedRe.exec(text)
+  while (match) {
+    const name = match[1].trim()
+    const hit = locate(name)
+    if (!hit) {
+      missing.push(name)
+    } else if (!copied.has(name)) {
+      copied.add(name)
+      const dest = await freePath(path.join(outDir, path.basename(hit)))
+      await copyFile(hit, dest)
+    }
+    match = embedRe.exec(text)
+  }
+
+  // 标准 md 图片：![](相对路径.png)
+  const inlineRe = /!\[([^\]]*)\]\(([^)\s]+)(\s+"[^"]*")?\)/g
+  match = inlineRe.exec(text)
+  while (match) {
+    const href = match[2]
+    if (/^(https?:|data:|\/)/i.test(href)) {
+      match = inlineRe.exec(text)
+      continue
+    }
+    const abs = path.resolve(srcDir, decodeURIComponent(href))
+    let ok = false
+    try {
+      ok = existsSync(abs) && statSync(abs).isFile()
+    } catch {
+      ok = false
+    }
+    if (ok) {
+      const dest = await freePath(path.join(outDir, path.basename(abs)))
+      await copyFile(abs, dest)
+      text = text.split('](' + href + ')').join('](out/' + path.basename(dest) + ')')
+    }
+    match = inlineRe.exec(text)
+  }
+
+  if (copied.size) await writeFile(destAbs, text, 'utf8')
+  return { copied: Array.from(copied), missing }
+}
 async function readTrashFiles(root) {
   try {
     const parsed = JSON.parse(await readFile(path.join(root, TRASH_DIR, 'files', 'index.json'), 'utf8'))
@@ -844,12 +915,20 @@ export function apply(ctx, config = {}) {
           }
           const dest = await freePath(path.join(destDir, path.basename(srcAbs)))
           const st = statSync(srcAbs)
+          let imported = null
           if (st.isDirectory()) {
             await cp(srcAbs, dest, { recursive: true })
           } else {
             await copyFile(srcAbs, dest)
+            if (kind === 'doc' && /\.md$/i.test(dest)) {
+              try {
+                imported = await adaptImportedDoc(lessonAbs, dest, srcAbs)
+              } catch {
+                imported = null
+              }
+            }
           }
-          sendJson(res, 200, { ok: true, rel: path.relative(root, dest).replace(/\\/g, '/') })
+          sendJson(res, 200, { ok: true, rel: path.relative(root, dest).replace(/\\/g, '/'), imported })
           return
         }
 
