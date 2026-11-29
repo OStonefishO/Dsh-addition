@@ -1339,6 +1339,7 @@ function renderInline(text, base) {
       const [scopes, setScopes] = React.useState({ title: true, file: true, doc: true })
       const [dragRel, setDragRel] = React.useState('')
       const [dropRel, setDropRel] = React.useState('')
+      const [dropMode, setDropMode] = React.useState('into')
       const [highlightColor, setHighlightColor] = React.useState('#ffd54a')
       const [colorDraft, setColorDraft] = React.useState('#ffd54a')
       const [activeHit, setActiveHit] = React.useState(null)
@@ -1441,6 +1442,34 @@ function renderInline(text, base) {
         }
       }
 
+      /** 同层排序：把 draggedRel 插到 targetName 后面 */
+      async function reorderAfter(parent, draggedRel, targetName) {
+        const name = draggedRel.split('/').pop()
+        const siblings = siblingNames(parent)
+        if (!siblings.length) return
+        const without = siblings.filter((item) => item !== name)
+        const index = without.indexOf(targetName)
+        if (index < 0) return
+        without.splice(index + 1, 0, name)
+        await op('reorder', { parent, names: without })
+      }
+
+      /** 取某一层当前显示顺序的名字列表 */
+      function siblingNames(parent) {
+        const rootNodes = (catalog && catalog.tree) || []
+        if (!parent) return rootNodes.map((node) => node.name)
+        const walk = (nodes) => {
+          for (const node of nodes || []) {
+            if (node.rel === parent) return (node.children || []).map((child) => child.name)
+            if (node.type === 'folder') {
+              const hit = walk(node.children)
+              if (hit) return hit
+            }
+          }
+          return null
+        }
+        return walk(rootNodes) || []
+      }
       async function trashCourse(rel) {
         const out = await op('trash', { path: rel })
         if (out) setDeleteFor(null)
@@ -1851,33 +1880,48 @@ function renderInline(text, base) {
                   setDropRel('')
                 },
                 onDragOver: (event) => {
-                  // 只有文件夹能当投放目标：课程不接受拖入，避免「拖到课程上」把它改名
-                  if (!isFolder) return
                   if (!dragRel || dragRel === node.rel) return
                   if (dragRel.startsWith(node.rel + '/')) return
+                  // 文件夹 = 收进去；课程 = 插到它后面（仅同一层），两种都给高亮
+                  if (!isFolder && parentOf(node.rel) !== parentOf(dragRel)) return
                   event.preventDefault()
                   event.stopPropagation()
-                  if (dropRel !== node.rel) setDropRel(node.rel)
+                  const mode = isFolder ? 'into' : 'after'
+                  if (dropRel !== node.rel || dropMode !== mode) {
+                    setDropRel(node.rel)
+                    setDropMode(mode)
+                  }
                 },
                 onDragLeave: () => {
                   if (dropRel === node.rel) setDropRel('')
                 },
                 onDrop: (event) => {
-                  if (!isFolder) return
                   event.preventDefault()
                   event.stopPropagation()
                   const from = dragRel
+                  const parent = parentOf(node.rel)
                   setDropRel('')
                   setDragRel('')
                   if (!from || from === node.rel) return
-                  void moveCourse(from, node.rel)
+                  if (isFolder) {
+                    void moveCourse(from, node.rel)
+                    return
+                  }
+                  if (parentOf(from) !== parent) return
+                  void reorderAfter(parent, from, node.name)
                 },
                 style: {
                   ...S.treeRow(active),
                   paddingLeft: 4 + depth * 16,
                   opacity: dragging ? 0.4 : 1,
                   background: dropping ? C.layer2 : active ? C.layer2 : 'transparent',
-                  boxShadow: dropping ? 'inset 0 0 0 1px ' + C.brand : active ? 'inset 0 0 0 1px ' + C.brand : 'none',
+                  boxShadow: dropping
+                    ? dropMode === 'after'
+                      ? 'inset 0 -2px 0 0 ' + C.brand
+                      : 'inset 0 0 0 1px ' + C.brand
+                    : active
+                      ? 'inset 0 0 0 1px ' + C.brand
+                      : 'none',
                 },
               },
               h(

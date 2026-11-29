@@ -48,7 +48,21 @@ async function listDir(abs) {
 
 /** 读一门课：out/ 里的成品 + 课程根目录里的文档。 */
 /** 递归扫课程仓库：文件夹（可嵌套）/ 课程（0XX- 开头或有 out/）。 */
-async function listTree(root, rel = '', depth = 0) {
+/** 手排顺序：<root>/.order.json → { "<parent rel>": ["name", …] } */
+async function readOrder(root) {
+  try {
+    const parsed = JSON.parse(await readFile(path.join(root, '.order.json'), 'utf8'))
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+async function writeOrder(root, map) {
+  await writeFile(path.join(root, '.order.json'), JSON.stringify(map, null, 2) + '\n', 'utf8')
+}
+
+async function listTree(root, rel = '', depth = 0, orderMap = null) {
   const abs = rel ? path.join(root, rel) : root
   let entries = []
   try {
@@ -56,6 +70,7 @@ async function listTree(root, rel = '', depth = 0) {
   } catch {
     return []
   }
+  const order = orderMap || (depth === 0 ? await readOrder(root) : {})
   const nodes = []
   for (const entry of entries) {
     if (!entry.isDirectory()) continue
@@ -75,13 +90,19 @@ async function listTree(root, rel = '', depth = 0) {
         type: 'folder',
         rel: childRel,
         name: entry.name,
-        children: depth < 8 ? await listTree(root, childRel, depth + 1) : [],
+        children: depth < 8 ? await listTree(root, childRel, depth + 1, order) : [],
       })
     }
   }
-  nodes.sort((a, b) =>
-    a.type === b.type ? a.name.localeCompare(b.name, 'zh', { numeric: true }) : a.type === 'folder' ? -1 : 1,
-  )
+  const manual = Array.isArray(order[rel]) ? order[rel] : []
+  const rank = new Map(manual.map((name, index) => [name, index]))
+  nodes.sort((a, b) => {
+    const ra = rank.has(a.name) ? rank.get(a.name) : Number.MAX_SAFE_INTEGER
+    const rb = rank.has(b.name) ? rank.get(b.name) : Number.MAX_SAFE_INTEGER
+    if (ra !== rb) return ra - rb
+    // 没排过的手排项：先保持「文件夹优先 + 名字序」，排过的一律按手排
+    return a.type === b.type ? a.name.localeCompare(b.name, 'zh', { numeric: true }) : a.type === 'folder' ? -1 : 1
+  })
   return nodes
 }
 
@@ -708,6 +729,20 @@ export function apply(ctx, config = {}) {
         return
       }
 
+      if (req.method === 'POST' && pathname === '/teach/api/reorder') {
+        const body = await readBody(req)
+        const parent = safeRel(body?.parent)
+        const names = Array.isArray(body?.names) ? body.names.map(String).filter(Boolean) : []
+        if (parent === null || !names.length) {
+          sendJson(res, 400, { ok: false, error: '参数不对' })
+          return
+        }
+        const map = await readOrder(root)
+        map[parent] = names
+        await writeOrder(root, map)
+        sendJson(res, 200, { ok: true, parent, names })
+        return
+      }
       if (req.method === 'POST' && pathname === '/teach/api/trash') {
         const body = await readBody(req)
         const rel = safeRel(body?.path)
