@@ -23,9 +23,10 @@
                 3. 引擎问题：给出可照着点的操作步骤表 + 每个字段的含义 + 能算的公式（跳跃高度、伤害、坐标）。
                 4. 最后一律真跑一遍并截图作为证据；没跑过不要说完成。
 
-                归档约定：每次新任务在 `D:\导师模式\` 下新建 `0XX-主题\` 文件夹，
-                `out\` 放成品图与文档、`shots\` 放原始截图、根目录 `tools.json` 记录这次用到的工具，
-                并把索引追加到 `D:\导师模式\README.md`。
+                归档约定：课程仓库位置以侧栏「开发者导师 → 设置」里的归档文件夹为准
+                （默认 `D:\导师模式`，实际值存在 `~/.dsh/dsh-teach-tomake.json` 的 `root`）。
+                每门课新建 `0XX-主题\` 文件夹，`out\` 放成品图与文档、`shots\` 放原始截图、
+                根目录 `tools.json` 记录这次用到的工具，并把索引追加到仓库根的 `README.md`。
                 工具细节按 `dev-mentor` skill 的流程走；用户勾选的工具箱在 `D:\导师模式\toolbox.json`，优先使用其中的工具。
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'

@@ -12,7 +12,7 @@
  * 只碰 `D:\导师模式` 里的文件与用户自己的工具箱清单，不写 profile 配置。
  */
 import { spawn } from 'node:child_process'
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { existsSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -226,16 +226,28 @@ function openWithShell(target) {
 }
 
 export function apply(ctx, config = {}) {
-  const root = typeof config?.root === 'string' && config.root.trim() ? path.resolve(config.root.trim()) : DEFAULT_ROOT
+  const defaultRoot = typeof config?.root === 'string' && config.root.trim() ? path.resolve(config.root.trim()) : DEFAULT_ROOT
   const patchFile = ctx.get?.('profileContext')?.directory
     ? path.join(String(ctx.get('profileContext').directory), 'cordis.patch.yml')
     : path.join(os.homedir(), '.dsh', 'profiles', 'desktop', 'cordis.patch.yml')
   // MCP 服务器也可能声明在 $DSH_HOME/cordis.patch.yml（本机就是这样放的）
   const patchFiles = [patchFile, path.join(os.homedir(), '.dsh', 'cordis.patch.yml')]
+  const configFile = path.join(os.homedir(), '.dsh', 'dsh-teach-tomake.json')
   const webServer = ctx.webServer
   if (!webServer || typeof webServer.register !== 'function') return
 
-  const insideRoot = (rel) => {
+  /** 归档位置：面板里设置过就用设置值，否则用 patch 里的 root，再否则默认值。 */
+  async function currentRoot() {
+    try {
+      const saved = JSON.parse(await readFile(configFile, 'utf8'))
+      if (typeof saved?.root === 'string' && saved.root.trim()) return path.resolve(saved.root.trim())
+    } catch {
+      // 没有配置文件就用默认值
+    }
+    return defaultRoot
+  }
+
+  const insideRoot = (root, rel) => {
     const target = path.resolve(root, rel)
     if (target !== root && !target.startsWith(root + path.sep)) return null
     return target
@@ -245,6 +257,31 @@ export function apply(ctx, config = {}) {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const pathname = url.pathname.replace(/\/+$/, '')
+      const root = await currentRoot()
+
+      if (pathname === '/teach/api/config') {
+        if (req.method === 'GET') {
+          sendJson(res, 200, { root, defaultRoot, exists: existsSync(root), configFile })
+          return
+        }
+        if (req.method === 'POST') {
+          const body = await readBody(req)
+          const next = String(body?.root ?? '').trim()
+          if (!next || !path.isAbsolute(next)) {
+            sendJson(res, 400, { ok: false, error: '需要一个绝对路径，例如 D:\\导师模式' })
+            return
+          }
+          try {
+            await mkdir(next, { recursive: true })
+            await writeFile(configFile, JSON.stringify({ root: next, updatedAt: new Date().toISOString() }, null, 2) + '\n', 'utf8')
+          } catch (error) {
+            sendJson(res, 500, { ok: false, error: String(error?.message ?? error) })
+            return
+          }
+          sendJson(res, 200, { ok: true, root: path.resolve(next), defaultRoot, exists: true, configFile })
+          return
+        }
+      }
 
       if (req.method === 'GET' && (pathname === '/teach/api/lessons' || pathname === '/teach/api/catalog')) {
         sendJson(res, 200, await buildCatalog(root))
@@ -275,7 +312,7 @@ export function apply(ctx, config = {}) {
 
       if (req.method === 'POST' && pathname === '/teach/api/open') {
         const body = await readBody(req)
-        const target = insideRoot(String(body?.p ?? ''))
+        const target = insideRoot(root, String(body?.p ?? ''))
         if (!target) {
           sendJson(res, 403, { ok: false, error: 'path escapes the course root' })
           return
@@ -295,7 +332,7 @@ export function apply(ctx, config = {}) {
           sendJson(res, 400, { ok: false, error: 'missing ?p=<relative path>' })
           return
         }
-        const target = insideRoot(rel)
+        const target = insideRoot(root, rel)
         if (!target) {
           sendJson(res, 403, { ok: false, error: 'path escapes the course root' })
           return

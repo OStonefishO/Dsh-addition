@@ -67,6 +67,12 @@ window.__ModuleLoader__.load({
         composerOn: '导师面板已打开 · 点击回到对话',
         composerOff: '点击打开导师面板',
         toolbox: '工具箱',
+        settings: '设置',
+        settingsTitle: '课程仓库位置',
+        archivePath: '归档文件夹',
+        pathHint: '导师生成的每一课都放在这里（out/ 成品、shots/ 原图、tools.json）。必须写绝对路径，改完列表会立刻换成新位置。',
+        pathSaved: '已保存，列表已刷新',
+        openFolder: '打开文件夹',
         toolboxTitle: '导师工具箱',
         toolboxHint: '勾选后导师会优先使用这些工具；取消勾选即移除。',
         toolboxAdd: '添加自定义工具',
@@ -130,6 +136,12 @@ window.__ModuleLoader__.load({
         composerOn: 'Mentor panel is open · click to go back',
         composerOff: 'Click to open the mentor panel',
         toolbox: 'Toolbox',
+        settings: 'Settings',
+        settingsTitle: 'Course folder',
+        archivePath: 'Archive folder',
+        pathHint: 'Every lesson the mentor produces lives here (out/ deliverables, shots/ raw captures, tools.json). Use an absolute path; the list reloads from the new place.',
+        pathSaved: 'Saved — list reloaded',
+        openFolder: 'Open folder',
         toolboxTitle: 'Mentor toolbox',
         toolboxHint: 'Checked tools are used first; uncheck to remove.',
         toolboxAdd: 'Add a custom tool',
@@ -569,17 +581,19 @@ window.__ModuleLoader__.load({
       pill: {
         display: 'inline-flex',
         alignItems: 'center',
-        gap: 6,
-        fontSize: 11.5,
-        padding: '4px 10px',
+        gap: 5,
+        fontSize: 10.5,
+        lineHeight: '16px',
+        padding: '1px 8px',
         borderRadius: 999,
-        border: '1px solid ' + C.line2,
-        background: C.layer1,
-        color: C.text,
+        border: '1px solid ' + C.line,
+        background: 'transparent',
+        color: C.dim,
         cursor: 'pointer',
         font: 'inherit',
+        opacity: 0.85,
       },
-      pillDot: (on) => ({ width: 7, height: 7, borderRadius: 999, background: on ? C.ok : C.dim }),
+      pillDot: (on) => ({ width: 5, height: 5, borderRadius: 999, background: on ? C.ok : C.line2 }),
       rawBox: {
         maxHeight: '64vh',
         overflow: 'auto',
@@ -870,6 +884,10 @@ window.__ModuleLoader__.load({
       const [pending, setPending] = React.useState(null)
       const [rawView, setRawView] = React.useState(null)
       const [savedAt, setSavedAt] = React.useState(0)
+      const [settingsOpen, setSettingsOpen] = React.useState(false)
+      const [pathDraft, setPathDraft] = React.useState('')
+      const [pathInfo, setPathInfo] = React.useState(null)
+      const [pathSaved, setPathSaved] = React.useState(false)
       const stageRef = React.useRef(null)
       const dragRef = React.useRef(null)
 
@@ -910,6 +928,43 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         void loadToolbox()
       }, [])
+
+      async function loadPathConfig() {
+        try {
+          const res = await fetch('/teach/api/config', { cache: 'no-store' })
+          if (!res.ok) throw new Error('HTTP ' + res.status)
+          const info = await res.json()
+          setPathInfo(info)
+          setPathDraft((draft) => (draft && draft !== info.root ? draft : info.root))
+        } catch (err) {
+          setPathInfo({ error: String((err && err.message) || err) })
+        }
+      }
+
+      React.useEffect(() => {
+        void loadPathConfig()
+      }, [])
+
+      async function savePathConfig() {
+        const value = pathDraft.trim()
+        if (!value) return
+        try {
+          const res = await fetch('/teach/api/config', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ root: value }),
+          })
+          const info = await res.json()
+          if (!res.ok) throw new Error(info.error || 'HTTP ' + res.status)
+          setPathInfo(info)
+          setPathDraft(info.root)
+          setPathSaved(true)
+          await load()
+          await loadToolbox()
+        } catch (err) {
+          setPathInfo((prev) => ({ ...(prev || {}), error: String((err && err.message) || err) }))
+        }
+      }
 
       async function saveToolbox(tools) {
         try {
@@ -1074,6 +1129,20 @@ window.__ModuleLoader__.load({
         h('span', { style: S.chip }, catalog ? catalog.root : t.root),
         h('span', { style: S.chip }, t.mode + ' · ' + [t.rule1, t.rule2, t.rule3, t.rule4].join(' / ')),
         h('div', { style: S.spacer }),
+        h(
+          'button',
+          {
+            type: 'button',
+            style: { ...S.btn, marginRight: 8, borderColor: settingsOpen ? C.brand : C.line2 },
+            onClick: () => {
+              setSettingsOpen((open) => !open)
+              setToolsOpen(false)
+              setToolboxOpen(false)
+            },
+            title: t.settingsTitle,
+          },
+          t.settings,
+        ),
         h(
           'button',
           {
@@ -1443,6 +1512,46 @@ window.__ModuleLoader__.load({
           )
         : null
 
+      const settingsCard = settingsOpen
+        ? h(
+            'div',
+            { style: { ...S.toolsCard, width: 430 } },
+            h(
+              'div',
+              { style: S.toolsHead },
+              h('span', { style: S.toolsTitle }, t.settingsTitle),
+              h('button', { type: 'button', style: S.viewerBtn, onClick: () => setSettingsOpen(false) }, '×'),
+            ),
+            h('div', { style: S.toolWhat }, t.archivePath),
+            h(
+              'div',
+              { style: { display: 'flex', gap: 8, marginTop: 6 } },
+              h('input', {
+                value: pathDraft,
+                placeholder: 'D:\\导师模式',
+                style: S.input,
+                onChange: (event) => {
+                  setPathDraft(event.target.value)
+                  setPathSaved(false)
+                },
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter') void savePathConfig()
+                },
+              }),
+              h('button', { type: 'button', style: S.btn, title: t.reset || 'reset', onClick: () => void loadPathConfig() }, '↺'),
+              h('button', { type: 'button', style: S.primaryBtn, onClick: () => void savePathConfig() }, t.save),
+            ),
+            h('div', { style: { ...S.toolWhat, marginTop: 8 } }, t.pathHint),
+            pathInfo && pathInfo.error ? h('div', { style: { ...S.errBox, marginTop: 8 } }, pathInfo.error) : null,
+            h(
+              'div',
+              { style: { display: 'flex', gap: 10, alignItems: 'center', marginTop: 10 } },
+              h('button', { type: 'button', style: S.btn, onClick: () => void openPath('.') }, t.openFolder),
+              pathSaved ? h('span', { style: { ...S.toolWhat, color: C.ok, marginTop: 0 } }, t.pathSaved) : null,
+            ),
+          )
+        : null
+
       const viewer = viewing
         ? h(
             'div',
@@ -1517,7 +1626,7 @@ window.__ModuleLoader__.load({
           )
         : null
 
-      return h('div', { style: S.root }, header, body, toolsCard, toolboxCard, viewer, installModal, rawModal)
+      return h('div', { style: S.root }, header, body, toolsCard, toolboxCard, settingsCard, viewer, installModal, rawModal)
     }
 
     /* ------------------------------------------------------------- 注册 */

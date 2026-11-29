@@ -16,7 +16,8 @@
 - 右边三页签：**教程**（md 渲染，表格/代码块/图片都在）、**成品图**（标注图、代码卡）、**工程**（目录、文档、标注源文件）
 - 成品图点一下就是全屏看图：滚轮缩放、拖动平移、双击 2×、`+`/`-`/`1:1`、`Esc` 关闭；右上角「原图」直接开原文件
 - 顶栏「工具」是独立小窗：读课程根目录的 `tools.json`，列出这门课用了哪些工具、各自干什么
-- 顶栏「工具箱」可以自己加减导师能用的工具，勾选即保存到 `D:\导师模式\toolbox.json`；缺依赖的工具会标「未安装」，点一下弹确认框，确认后开一个新会话让导师去装
+- 顶栏「设置」里能改**归档文件夹**：改完立刻切到新位置，并写进 `~\.dsh\dsh-teach-tomake.json`（`root` 字段，导师会话也读这个值）
+- 顶栏「工具箱」可以自己加减导师能用的工具，勾选即保存到 `<归档文件夹>\toolbox.json`；缺依赖的工具会标「未安装」，点一下弹确认框，确认后开一个新会话让导师去装
 - 「工程」页签是活的：点文件夹 = 资源管理器打开；点 md = 面板内切到那篇；点 json/其它 = 弹窗看原文；`↗` = 系统默认程序打开
 - 输入框上方还有一枚「导师」小胶囊：一键打开 / 回到导师面板（不用去点侧栏）
 
@@ -50,23 +51,31 @@ git clone https://github.com/OStonefishO/Dsh-addition.git
 
 ## 配置
 
-`cordis.patch.yml` 里只有一项：
+`cordis.patch.yml` 里的 `root` 只是**默认值**：
 
 ```yaml
 config:
   root: 'D:\导师模式'
 ```
 
-改 `root` 就换课程仓库位置，不需要改代码。
+面板「设置 → 归档文件夹」保存的值优先，写在 `~\.dsh\dsh-teach-tomake.json`：
+
+```json
+{ "root": "D:\\导师模式", "updatedAt": "2026-11-29T…" }
+```
+
+优先级：设置文件 > patch 的 `root` > 内置默认。
 
 ## 接口
 
 | 路径 | 返回 |
 |---|---|
-| `GET /teach/api/lessons` | `{ root, generatedAt, index, lessons: [{ id, seq, title, docs[], images[], extras[], folders[], mtime }] }` |
+| `GET /teach/api/lessons` | `{ root, generatedAt, index, lessons: [{ id, seq, title, docs[], images[], extras[], tools[], folders[], mtime }] }` |
 | `GET /teach/file?p=<相对路径>` | 课程文件夹里的原始文件；越出 root 的路径直接 403 |
-
-只读，没有任何写接口。
+| `GET /teach/api/config` | `{ root, defaultRoot, exists, configFile }` |
+| `POST /teach/api/config` | 保存 `{ root }`，会自动创建目录 |
+| `GET/POST /teach/api/toolbox` | 工具箱读写 |
+| `POST /teach/api/open` | 用资源管理器 / 默认程序打开课程里的路径 |
 
 ## License
 
