@@ -6,21 +6,28 @@ DeepSeek Harness（dsh）的 **插件合集**。一个仓库放所有自制插�
 
 | 插件 | 目录 | 一句话 |
 |---|---|---|
-| `dsh-teach-tomake` | [`plugins/dsh-teach-tomake`](plugins/dsh-teach-tomake) | 开发者导师模式：侧栏入口 + 课程复盘页，归档每次生成的标注图 / 代码卡 / 操作步骤 / 跑通截图 |
+| `dsh-teach-tomake` | [`plugins/dsh-teach-tomake`](plugins/dsh-teach-tomake) | 开发者导师：侧栏入口 + 课程复盘页（看图 / 工具 / 工具箱 / 工程可点开） |
+| `dsh-mentor-preset` | [`plugins/dsh-mentor-preset`](plugins/dsh-mentor-preset) | 开发者导师模式（agent preset）：新建会话的模式下拉里多一项 |
 
 ## 目录结构
 
 ```
 Dsh-addition/
 ├── plugins/
-│   └── dsh-teach-tomake/
-│       ├── package.json        dsh.bundle.patch + dsh.client 声明
-│       ├── cordis.patch.yml    往 profile roster 插一行
-│       ├── index.js            Host 半边（Node）
-│       ├── client.js           Client 半边（浏览器，React + slot）
-│       ├── locale/{zh,en}.json 插件元信息（标题 / 描述）
-│       ├── icon.svg            插件图标
+│   ├── dsh-teach-tomake/
+│   │   ├── package.json        dsh.bundle.patch + dsh.client 声明
+│   │   ├── cordis.patch.yml    往 profile roster 插一行
+│   │   ├── index.js            Host 半边（Node）
+│   │   ├── client.js           Client 半边（浏览器，React + slot）
+│   │   ├── locale/{zh,en}.json 插件元信息（标题 / 描述）
+│   │   ├── icon.svg            插件图标
+│   │   └── README.md
+│   └── dsh-mentor-preset/
+│       ├── package.json        dsh.bundle.patch
+│       ├── cordis.patch.yml    preset-mentor 声明（persona + 标准工具集）
+│       ├── icon.svg
 │       └── README.md
+├── scripts/install.ps1
 ├── LICENSE
 └── README.md
 ```

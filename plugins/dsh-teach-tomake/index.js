@@ -1,14 +1,20 @@
 /**
  * dsh-teach-tomake · Host half（Node 半边）
  *
- * 只做一件事：把 `D:\导师模式` 这一层课程目录，变成一个只读 JSON API：
+ * 把 `D:\导师模式` 这层课程目录变成本地 JSON API：
  *
- *   GET /teach/api/lessons        → 课程目录（每门课的 md / 图片 / 子目录）
- *   GET /teach/file?p=<相对路径>  → 课程文件夹里的原始文件（png / md / json …）
+ *   GET  /teach/api/lessons        → 课程目录（每门课的 md / 图片 / 子目录 / tools.json）
+ *   GET  /teach/file?p=<相对路径>  → 课程文件夹里的原始文件（png / md / json …）
+ *   GET  /teach/api/toolbox        → 工具箱（用户勾选的工具 + 候选清单 + 可用性探测）
+ *   POST /teach/api/toolbox        → 保存工具箱 { tools: [id…] }
+ *   POST /teach/api/open           → 用资源管理器 / 默认程序打开课程里的路径 { p }
  *
- * 浏览器半边（client.js）拿这两个接口画侧栏页面。没有写操作，也不碰 profile 配置。
+ * 只碰 `D:\导师模式` 里的文件与用户自己的工具箱清单，不写 profile 配置。
  */
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { existsSync, statSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 const DEFAULT_ROOT = 'D:\\导师模式'
@@ -115,10 +121,125 @@ async function buildCatalog(root) {
 /** webServer 必须写进 inject，插件才能拿到这个服务（否则 apply 里根本看不到它）。 */
 export const inject = ['webServer']
 
+/* --------------------------------------------------------------- 工具箱 */
+
+const SKILL_TOOLS = path.join(os.homedir(), '.dsh', 'skills', 'dev-mentor', 'tools')
+
+/** 候选工具：probe 决定「装没装」。kind: local / mcp / engine / builtin */
+const TOOL_CATALOG = [
+  { id: 'annotate', name: 'annotate.py', what: '截图叠加红圈、编号徽标、图例', kind: 'local', path: path.join(SKILL_TOOLS, 'annotate.py') },
+  { id: 'card', name: 'card.py', what: '源码 → 带编号的代码卡 + 字段表', kind: 'local', path: path.join(SKILL_TOOLS, 'card.py') },
+  { id: 'shoot', name: 'shoot.ps1', what: '窗口/全屏截图（PrintWindow）', kind: 'local', path: path.join(SKILL_TOOLS, 'shoot.ps1') },
+  { id: 'mklesson', name: 'mklesson.ps1', what: '开新课时建编号文件夹', kind: 'local', path: path.join(SKILL_TOOLS, 'mklesson.ps1') },
+  { id: 'godot', name: 'Godot 引擎', what: '跑 2D/3D 工程并自动截图', kind: 'engine', path: 'D:\\软件\\Godot' },
+  { id: 'blender', name: 'Blender MCP', what: '建模、渲染、场景操控', kind: 'mcp', mcp: 'blender' },
+  { id: 'unity', name: 'Unity MCP', what: '编辑器内建场景、跑测试、截图', kind: 'mcp', mcp: 'unity' },
+  { id: 'godot-ai', name: 'Godot AI MCP', what: '编辑器内改场景、跑游戏、截图', kind: 'mcp', mcp: 'godot-ai' },
+  { id: 'flstudio', name: 'FL Studio MCP', what: '编曲、混音、导出音频', kind: 'mcp', mcp: 'flstudio' },
+  { id: 'lmms', name: 'LMMS MCP', what: '游戏音频、循环、音效', kind: 'mcp', mcp: 'lmms' },
+  { id: 'vscode', name: 'VS Code MCP', what: '改代码、读诊断、跑命令', kind: 'mcp', mcp: 'vscode' },
+  { id: 'subagent', name: '子智能体', what: '并行拆分调研 / 实现任务', kind: 'builtin', always: true },
+  { id: 'web', name: '网页搜索', what: '查文档、查版本行为', kind: 'builtin', always: true },
+]
+
+function probeTool(tool, patchText) {
+  if (tool.always) return true
+  if (tool.path) return existsSync(tool.path)
+  if (tool.mcp) {
+    if (!patchText) return false
+    const escaped = tool.mcp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const asServerName = new RegExp('serverName\\s*:\\s*[\'"]?' + escaped + '[\'"]?\\s*$', 'im')
+    const asToken = new RegExp('(^|[\\s\'"\\[/])' + escaped + '($|[\\s\'"\\],])', 'im')
+    return asServerName.test(patchText) || asToken.test(patchText)
+  }
+  return false
+}
+
+async function readToolbox(root) {
+  const file = path.join(root, 'toolbox.json')
+  try {
+    const parsed = JSON.parse(await readFile(file, 'utf8'))
+    const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.tools) ? parsed.tools : []
+    return list.map((item) => (typeof item === 'string' ? item : String(item?.id ?? ''))).filter(Boolean)
+  } catch {
+    return null
+  }
+}
+
+async function writeToolbox(root, tools) {
+  const file = path.join(root, 'toolbox.json')
+  const payload = { tools, updatedAt: new Date().toISOString() }
+  await writeFile(file, JSON.stringify(payload, null, 2) + '\n', 'utf8')
+  return payload
+}
+
+async function buildToolbox(root, patchText) {
+  const enabled = (await readToolbox(root)) ?? TOOL_CATALOG.filter((tool) => tool.always).map((tool) => tool.id)
+  return {
+    root,
+    enabled,
+    catalog: TOOL_CATALOG.map((tool) => ({
+      id: tool.id,
+      name: tool.name,
+      what: tool.what,
+      kind: tool.kind,
+      available: probeTool(tool, patchText),
+      install: tool.mcp ? `安装 / 连接 ${tool.name}（MCP 服务器）` : tool.path && !tool.always ? `把 ${tool.name} 放到 ${tool.path}` : '',
+    })),
+  }
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    const chunks = []
+    req.on('data', (chunk) => chunks.push(chunk))
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8').trim()
+      if (!raw) return resolve({})
+      try {
+        resolve(JSON.parse(raw))
+      } catch {
+        resolve({})
+      }
+    })
+    req.on('error', () => resolve({}))
+  })
+}
+
+/** 用资源管理器打开目录 / 用默认程序打开文件。 */
+function openWithShell(target) {
+  try {
+    let isDir = false
+    try {
+      isDir = statSync(target).isDirectory()
+    } catch {
+      isDir = false
+    }
+    const child = isDir
+      ? spawn('explorer.exe', [target], { detached: true, stdio: 'ignore' })
+      : spawn('cmd.exe', ['/c', 'start', '', target], { windowsHide: true, detached: true, stdio: 'ignore' })
+    child.unref()
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function apply(ctx, config = {}) {
   const root = typeof config?.root === 'string' && config.root.trim() ? path.resolve(config.root.trim()) : DEFAULT_ROOT
+  const patchFile = ctx.get?.('profileContext')?.directory
+    ? path.join(String(ctx.get('profileContext').directory), 'cordis.patch.yml')
+    : path.join(os.homedir(), '.dsh', 'profiles', 'desktop', 'cordis.patch.yml')
+  // MCP 服务器也可能声明在 $DSH_HOME/cordis.patch.yml（本机就是这样放的）
+  const patchFiles = [patchFile, path.join(os.homedir(), '.dsh', 'cordis.patch.yml')]
   const webServer = ctx.webServer
   if (!webServer || typeof webServer.register !== 'function') return
+
+  const insideRoot = (rel) => {
+    const target = path.resolve(root, rel)
+    if (target !== root && !target.startsWith(root + path.sep)) return null
+    return target
+  }
 
   async function handler(req, res) {
     try {
@@ -130,14 +251,52 @@ export function apply(ctx, config = {}) {
         return
       }
 
+      if (pathname === '/teach/api/toolbox') {
+        let patchText = ''
+        for (const file of patchFiles) {
+          try {
+            patchText += '\n' + (await readFile(file, 'utf8'))
+          } catch {
+            // 文件不存在就跳过
+          }
+        }
+        if (req.method === 'GET') {
+          sendJson(res, 200, await buildToolbox(root, patchText))
+          return
+        }
+        if (req.method === 'POST') {
+          const body = await readBody(req)
+          const tools = Array.isArray(body?.tools) ? body.tools.map(String).filter(Boolean) : []
+          const saved = await writeToolbox(root, tools)
+          sendJson(res, 200, { ok: true, ...(await buildToolbox(root, patchText)), saved: saved.tools })
+          return
+        }
+      }
+
+      if (req.method === 'POST' && pathname === '/teach/api/open') {
+        const body = await readBody(req)
+        const target = insideRoot(String(body?.p ?? ''))
+        if (!target) {
+          sendJson(res, 403, { ok: false, error: 'path escapes the course root' })
+          return
+        }
+        if (!existsSync(target)) {
+          sendJson(res, 404, { ok: false, error: 'no such path' })
+          return
+        }
+        const ok = openWithShell(target)
+        sendJson(res, ok ? 200 : 500, { ok, path: target })
+        return
+      }
+
       if (req.method === 'GET' && pathname === '/teach/file') {
         const rel = url.searchParams.get('p')
         if (!rel) {
           sendJson(res, 400, { ok: false, error: 'missing ?p=<relative path>' })
           return
         }
-        const target = path.resolve(root, rel)
-        if (target !== root && !target.startsWith(root + path.sep)) {
+        const target = insideRoot(rel)
+        if (!target) {
           sendJson(res, 403, { ok: false, error: 'path escapes the course root' })
           return
         }

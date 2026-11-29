@@ -22,8 +22,8 @@ window.__ModuleLoader__.load({
     /* ------------------------------------------------------------------ 文案 */
     const STR = {
       zh: {
-        panel: '开发者导师模式',
-        title: '开发者导师模式',
+        panel: '开发者导师',
+        title: '开发者导师',
         sub: '每次生成的内容都归档在这里，随时翻回去复习',
         root: '课程仓库',
         refresh: '刷新',
@@ -63,6 +63,26 @@ window.__ModuleLoader__.load({
         raw: '原图',
         viewerHint: '滚轮缩放 · 拖动平移 · 双击 2× · Esc 关闭',
         loadingImage: '加载中…',
+        composer: '导师',
+        composerOn: '导师面板已打开 · 点击回到对话',
+        composerOff: '点击打开导师面板',
+        toolbox: '工具箱',
+        toolboxTitle: '导师工具箱',
+        toolboxHint: '勾选后导师会优先使用这些工具；取消勾选即移除。',
+        toolboxAdd: '添加自定义工具',
+        toolboxAddPlaceholder: '工具名，例如 ffmpeg 或 OBS',
+        add: '添加',
+        save: '保存',
+        saved: '已保存',
+        available: '可用',
+        missing: '未安装',
+        installHint: '需要先装：',
+        askInstall: '让导师安装',
+        cancel: '取消',
+        projectHint: '点文件夹 = 资源管理器打开；点 md / 图片 = 面板内预览；↗ = 系统默认程序打开',
+        preview: '预览',
+        open: '打开',
+        emptyPreview: '没有可预览的内容',
       },
       en: {
         panel: 'Developer mentor',
@@ -106,6 +126,26 @@ window.__ModuleLoader__.load({
         raw: 'Open raw',
         viewerHint: 'Wheel to zoom · drag to pan · double-click 2× · Esc to close',
         loadingImage: 'Loading…',
+        composer: 'Mentor',
+        composerOn: 'Mentor panel is open · click to go back',
+        composerOff: 'Click to open the mentor panel',
+        toolbox: 'Toolbox',
+        toolboxTitle: 'Mentor toolbox',
+        toolboxHint: 'Checked tools are used first; uncheck to remove.',
+        toolboxAdd: 'Add a custom tool',
+        toolboxAddPlaceholder: 'tool name, e.g. ffmpeg or OBS',
+        add: 'Add',
+        save: 'Save',
+        saved: 'Saved',
+        available: 'ready',
+        missing: 'missing',
+        installHint: 'Needs install: ',
+        askInstall: 'Ask the mentor to install',
+        cancel: 'Cancel',
+        projectHint: 'Folder = open in Explorer · md / image = preview here · ↗ = open with the default app',
+        preview: 'Preview',
+        open: 'Open',
+        emptyPreview: 'Nothing to preview',
       },
     }
 
@@ -434,6 +474,125 @@ window.__ModuleLoader__.load({
         wordBreak: 'break-word',
       },
       toolWhat: { marginTop: 3, fontSize: 11.5, lineHeight: '1.55', color: C.dim },
+      toolItem: { display: 'flex', alignItems: 'flex-start', gap: 10, padding: '9px 2px', borderTop: '1px solid ' + C.line },
+      toolSwitch: (on) => ({
+        flex: '0 0 auto',
+        width: 34,
+        height: 20,
+        marginTop: 1,
+        borderRadius: 999,
+        border: '1px solid ' + (on ? C.brand : C.line2),
+        background: on ? C.brand : 'transparent',
+        cursor: 'pointer',
+        position: 'relative',
+        padding: 0,
+      }),
+      toolSwitchKnob: (on) => ({
+        position: 'absolute',
+        top: 2,
+        left: on ? 16 : 2,
+        width: 14,
+        height: 14,
+        borderRadius: 999,
+        background: on ? C.bg : C.dim,
+        transition: 'left 120ms ease',
+      }),
+      badge: (ok) => ({
+        fontSize: 10.5,
+        lineHeight: '16px',
+        padding: '0 6px',
+        borderRadius: 6,
+        border: '1px solid ' + (ok ? C.ok : C.warn),
+        color: ok ? C.ok : C.warn,
+        whiteSpace: 'nowrap',
+      }),
+      input: {
+        flex: 1,
+        minWidth: 0,
+        fontSize: 12,
+        padding: '6px 9px',
+        borderRadius: 8,
+        border: '1px solid ' + C.line2,
+        background: C.layer2,
+        color: C.text,
+        outline: 'none',
+        font: 'inherit',
+      },
+      modalWrap: {
+        position: 'fixed',
+        inset: 0,
+        zIndex: 80,
+        background: 'rgba(3,5,9,0.72)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 24,
+      },
+      modal: {
+        width: 470,
+        maxWidth: '94%',
+        background: C.layer1,
+        border: '1px solid ' + C.line2,
+        borderRadius: 14,
+        padding: '18px 18px 14px',
+        boxShadow: '0 24px 70px rgba(0,0,0,0.5)',
+      },
+      modalTitle: { fontSize: 14, fontWeight: 650, marginBottom: 8 },
+      modalBody: { fontSize: 12.5, lineHeight: '1.65', color: C.dim, marginBottom: 14 },
+      modalActions: { display: 'flex', justifyContent: 'flex-end', gap: 8 },
+      primaryBtn: {
+        fontSize: 12,
+        padding: '6px 14px',
+        borderRadius: 8,
+        border: '1px solid ' + C.brand,
+        background: C.brand,
+        color: C.bg,
+        cursor: 'pointer',
+        font: 'inherit',
+      },
+      rowBtn: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        width: '100%',
+        padding: '7px 10px',
+        borderRadius: 8,
+        border: '1px solid ' + C.line,
+        background: C.layer1,
+        marginBottom: 6,
+        fontSize: 12.5,
+        cursor: 'pointer',
+        color: C.text,
+        textAlign: 'left',
+        font: 'inherit',
+      },
+      pill: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        fontSize: 11.5,
+        padding: '4px 10px',
+        borderRadius: 999,
+        border: '1px solid ' + C.line2,
+        background: C.layer1,
+        color: C.text,
+        cursor: 'pointer',
+        font: 'inherit',
+      },
+      pillDot: (on) => ({ width: 7, height: 7, borderRadius: 999, background: on ? C.ok : C.dim }),
+      rawBox: {
+        maxHeight: '64vh',
+        overflow: 'auto',
+        padding: '12px 14px',
+        borderRadius: 10,
+        border: '1px solid ' + C.line,
+        background: C.layer2,
+        fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+        fontSize: 12,
+        lineHeight: '1.6',
+        whiteSpace: 'pre-wrap',
+        wordBreak: 'break-word',
+      },
     }
 
     /* ------------------------------------------------------- Markdown 渲染 */
@@ -691,7 +850,8 @@ window.__ModuleLoader__.load({
     }
 
     /* ------------------------------------------------------------ 页面主体 */
-    function MentorPage() {
+    function MentorPage(props) {
+      const openSession = (props && props.openSession) || (() => {})
       const lang = useLang()
       const t = STR[lang] || STR.zh
       const [catalog, setCatalog] = React.useState(null)
@@ -704,6 +864,12 @@ window.__ModuleLoader__.load({
       const [zoom, setZoom] = React.useState(1)
       const [pan, setPan] = React.useState({ x: 0, y: 0 })
       const [toolsOpen, setToolsOpen] = React.useState(false)
+      const [toolbox, setToolbox] = React.useState(null)
+      const [toolboxOpen, setToolboxOpen] = React.useState(false)
+      const [draftTool, setDraftTool] = React.useState('')
+      const [pending, setPending] = React.useState(null)
+      const [rawView, setRawView] = React.useState(null)
+      const [savedAt, setSavedAt] = React.useState(0)
       const stageRef = React.useRef(null)
       const dragRef = React.useRef(null)
 
@@ -730,6 +896,90 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         void load()
       }, [])
+
+      async function loadToolbox() {
+        try {
+          const res = await fetch('/teach/api/toolbox', { cache: 'no-store' })
+          if (!res.ok) throw new Error('HTTP ' + res.status)
+          setToolbox(await res.json())
+        } catch (err) {
+          console.warn('[dsh-teach-tomake] toolbox unavailable', err)
+        }
+      }
+
+      React.useEffect(() => {
+        void loadToolbox()
+      }, [])
+
+      async function saveToolbox(tools) {
+        try {
+          const res = await fetch('/teach/api/toolbox', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ tools }),
+          })
+          if (!res.ok) throw new Error('HTTP ' + res.status)
+          setToolbox(await res.json())
+          setSavedAt(Date.now())
+        } catch (err) {
+          console.warn('[dsh-teach-tomake] toolbox save failed', err)
+        }
+      }
+
+      function toggleTool(id) {
+        if (!toolbox) return
+        const list = toolbox.enabled.includes(id) ? toolbox.enabled.filter((item) => item !== id) : [...toolbox.enabled, id]
+        void saveToolbox(list)
+      }
+
+      function addCustomTool() {
+        const name = draftTool.trim()
+        if (!name || !toolbox) return
+        if (!toolbox.enabled.includes(name)) void saveToolbox([...toolbox.enabled, name])
+        setDraftTool('')
+      }
+
+      async function openPath(rel) {
+        try {
+          await fetch('/teach/api/open', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ p: rel }),
+          })
+        } catch (err) {
+          console.warn('[dsh-teach-tomake] open failed', err)
+        }
+      }
+
+      async function previewDoc(entry) {
+        setTab('doc')
+        try {
+          const res = await fetch(fileUrl(entry.path), { cache: 'no-store' })
+          if (!res.ok) throw new Error('HTTP ' + res.status)
+          setDoc({ status: 'ready', text: await res.text() })
+        } catch (err) {
+          setDoc({ status: 'error', text: String((err && err.message) || err) })
+        }
+      }
+
+      async function previewRaw(entry) {
+        try {
+          const res = await fetch(fileUrl(entry.path), { cache: 'no-store' })
+          setRawView({ name: entry.name, text: await res.text() })
+        } catch (err) {
+          setRawView({ name: entry.name, text: String((err && err.message) || err) })
+        }
+      }
+
+      function confirmInstall() {
+        if (!pending) return
+        openSession(
+          '请安装并启用「' + pending.name + '」，然后运行一次验证它确实能用。' +
+            (pending.install ? '\n依赖说明：' + pending.install : '') +
+            '\n装好后把结果写进 D:\导师模式\toolbox 的对应记录里。',
+        )
+        setPending(null)
+      }
 
       const lessons = (catalog && Array.isArray(catalog.lessons) && catalog.lessons) || []
       const lesson = lessons.find((item) => item.id === selected) || null
@@ -828,8 +1078,24 @@ window.__ModuleLoader__.load({
           'button',
           {
             type: 'button',
+            style: { ...S.btn, marginRight: 8, borderColor: toolboxOpen ? C.brand : C.line2 },
+            onClick: () => {
+              setToolboxOpen((open) => !open)
+              setToolsOpen(false)
+            },
+            title: t.toolboxTitle,
+          },
+          t.toolbox,
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
             style: { ...S.btn, marginRight: 8, borderColor: toolsOpen ? C.brand : C.line2 },
-            onClick: () => setToolsOpen((open) => !open),
+            onClick: () => {
+              setToolsOpen((open) => !open)
+              setToolboxOpen(false)
+            },
             title: t.toolsTitle,
           },
           t.tools,
@@ -984,38 +1250,42 @@ window.__ModuleLoader__.load({
               : h('div', { style: { color: C.dim, fontSize: 13 } }, t.noImages)
           } else {
             const rows = []
+            const rowBtn = (key, icon, label, onClick, extra) =>
+              h(
+                'button',
+                { key, type: 'button', style: S.rowBtn, onClick, title: label },
+                h('span', null, icon),
+                h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, label),
+                extra || null,
+              )
+
             if (lesson.folders.length) {
               rows.push(h('div', { key: 'fh', style: { ...S.asideHead, paddingLeft: 0 } }, t.folders))
               lesson.folders.forEach((name) =>
-                rows.push(h('div', { key: 'f' + name, style: S.fileRow }, h('span', null, '📁'), h('span', { style: S.mono }, name + '/'))),
+                rows.push(
+                  rowBtn(
+                    'f' + name,
+                    '📁',
+                    name + '/',
+                    () => void openPath(lesson.dir + '/' + name),
+                    h('span', { style: S.chip }, t.open),
+                  ),
+                ),
               )
             }
             if (lesson.docs.length) {
               rows.push(h('div', { key: 'dh', style: { ...S.asideHead, paddingLeft: 0, marginTop: 10 } }, t.docs))
               lesson.docs.forEach((entry) =>
-                rows.push(
-                  h(
-                    'div',
-                    { key: 'd' + entry.path, style: S.fileRow },
-                    h('span', null, '📄'),
-                    h('a', { href: fileUrl(entry.path), target: '_blank', rel: 'noreferrer', style: S.mdLink }, entry.name),
-                  ),
-                ),
+                rows.push(rowBtn('d' + entry.path, '📄', entry.name, () => void previewDoc(entry), h('span', { style: S.chip }, t.preview))),
               )
             }
             if (lesson.extras.length) {
               rows.push(h('div', { key: 'eh', style: { ...S.asideHead, paddingLeft: 0, marginTop: 10 } }, t.extras))
               lesson.extras.forEach((entry) =>
-                rows.push(
-                  h(
-                    'div',
-                    { key: 'e' + entry.path, style: S.fileRow },
-                    h('span', null, '🧾'),
-                    h('a', { href: fileUrl(entry.path), target: '_blank', rel: 'noreferrer', style: S.mdLink }, entry.name),
-                  ),
-                ),
+                rows.push(rowBtn('e' + entry.path, '🧾', entry.name, () => void previewRaw(entry), h('span', { style: S.chip }, t.preview))),
               )
             }
+            rows.push(h('div', { key: 'hint', style: { ...S.toolWhat, marginTop: 12 } }, t.projectHint))
             pane = rows.length ? h('div', null, rows) : h('div', { style: { color: C.dim, fontSize: 13 } }, t.noFiles)
           }
 
@@ -1045,6 +1315,131 @@ window.__ModuleLoader__.load({
                   ),
                 )
               : h('div', { style: { ...S.toolWhat, paddingTop: 8 } }, t.toolsEmpty + ' — ' + t.toolsHint),
+          )
+        : null
+
+      const customTools = toolbox ? toolbox.enabled.filter((id) => !toolbox.catalog.some((tool) => tool.id === id)) : []
+
+      const toolboxCard = toolboxOpen
+        ? h(
+            'div',
+            { style: S.toolsCard },
+            h(
+              'div',
+              { style: S.toolsHead },
+              h('span', { style: S.toolsTitle }, t.toolboxTitle),
+              h('button', { type: 'button', style: S.viewerBtn, onClick: () => setToolboxOpen(false) }, '×'),
+            ),
+            h('div', { style: { ...S.toolWhat, marginBottom: 4 } }, t.toolboxHint),
+            toolbox
+              ? toolbox.catalog.map((tool) => {
+                  const on = toolbox.enabled.includes(tool.id)
+                  return h(
+                    'div',
+                    { key: tool.id, style: S.toolItem },
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        style: S.toolSwitch(on),
+                        'aria-pressed': on,
+                        title: tool.name,
+                        onClick: () => toggleTool(tool.id),
+                      },
+                      h('span', { style: S.toolSwitchKnob(on) }),
+                    ),
+                    h(
+                      'div',
+                      { style: { flex: 1, minWidth: 0 } },
+                      h(
+                        'div',
+                        { style: S.toolName },
+                        tool.name + ' ',
+                        h('span', { style: S.badge(tool.available) }, tool.available ? t.available : t.missing),
+                      ),
+                      h('div', { style: S.toolWhat }, tool.what),
+                      tool.available
+                        ? null
+                        : h(
+                            'button',
+                            {
+                              type: 'button',
+                              style: { ...S.viewerBtn, marginTop: 4, padding: '2px 7px', borderColor: C.warn, color: C.warn },
+                              onClick: () => setPending(tool),
+                            },
+                            t.askInstall,
+                          ),
+                    ),
+                  )
+                })
+              : h('div', { style: S.toolWhat }, t.loading),
+            customTools.length
+              ? h(
+                  'div',
+                  { style: { marginTop: 8 } },
+                  h('div', { style: { ...S.asideHead, paddingLeft: 0 } }, t.toolboxAdd),
+                  customTools.map((id) =>
+                    h(
+                      'div',
+                      { key: id, style: S.toolItem },
+                      h('button', { type: 'button', style: S.toolSwitch(true), onClick: () => toggleTool(id) }, h('span', { style: S.toolSwitchKnob(true) })),
+                      h('div', { style: { flex: 1, minWidth: 0 } }, h('div', { style: S.toolName }, id)),
+                    ),
+                  ),
+                )
+              : null,
+            h(
+              'div',
+              { style: { display: 'flex', gap: 8, marginTop: 12 } },
+              h('input', {
+                value: draftTool,
+                placeholder: t.toolboxAddPlaceholder,
+                style: S.input,
+                onChange: (event) => setDraftTool(event.target.value),
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter') addCustomTool()
+                },
+              }),
+              h('button', { type: 'button', style: S.btn, onClick: addCustomTool }, t.add),
+            ),
+            savedAt ? h('div', { style: { ...S.toolWhat, marginTop: 6, color: C.ok } }, t.saved) : null,
+          )
+        : null
+
+      const installModal = pending
+        ? h(
+            'div',
+            { style: S.modalWrap, onClick: () => setPending(null) },
+            h(
+              'div',
+              { style: S.modal, onClick: (event) => event.stopPropagation() },
+              h('div', { style: S.modalTitle }, pending.name + ' · ' + t.missing),
+              h('div', { style: { ...S.modalBody, whiteSpace: 'pre-wrap' } }, (pending.install || pending.what) + '\n\n' + t.toolboxHint),
+              h(
+                'div',
+                { style: S.modalActions },
+                h('button', { type: 'button', style: S.btn, onClick: () => setPending(null) }, t.cancel),
+                h('button', { type: 'button', style: S.primaryBtn, onClick: confirmInstall }, t.askInstall),
+              ),
+            ),
+          )
+        : null
+
+      const rawModal = rawView
+        ? h(
+            'div',
+            { style: S.modalWrap, onClick: () => setRawView(null) },
+            h(
+              'div',
+              { style: { ...S.modal, width: 760 }, onClick: (event) => event.stopPropagation() },
+              h(
+                'div',
+                { style: S.toolsHead },
+                h('span', { style: S.toolsTitle }, rawView.name),
+                h('button', { type: 'button', style: S.viewerBtn, onClick: () => setRawView(null) }, '×'),
+              ),
+              h('pre', { style: S.rawBox }, rawView.text || t.emptyPreview),
+            ),
           )
         : null
 
@@ -1122,11 +1517,26 @@ window.__ModuleLoader__.load({
           )
         : null
 
-      return h('div', { style: S.root }, header, body, toolsCard, viewer)
+      return h('div', { style: S.root }, header, body, toolsCard, toolboxCard, viewer, installModal, rawModal)
     }
 
     /* ------------------------------------------------------------- 注册 */
     function apply(ctx) {
+      let workspaceApi = null
+      const openSession = (prompt) => {
+        try {
+          workspaceApi?.startSession?.(undefined, { prompt })
+        } catch (err) {
+          console.warn('[dsh-teach-tomake] startSession failed', err)
+        }
+      }
+      ctx.inject(['uiWorkspace'], (c) => {
+        workspaceApi = c.uiWorkspace
+        return () => {
+          workspaceApi = null
+        }
+      })
+
       ctx.inject(['locale'], (c) => {
         const sync = (snap) => {
           const active = snap && snap.active ? String(snap.active) : ''
@@ -1143,7 +1553,50 @@ window.__ModuleLoader__.load({
       ctx.slots.inject('sidebar.panellist', () =>
         ctx.slots.register({ name: 'sidebar.panellist', id: PANEL, order: 4, label: () => (STR[langState.value] || STR.zh).panel }, MentorIcon),
       )
-      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL }, MentorPage))
+
+      // 输入框上方的小胶囊：一键开关导师面板（打红圈的那个位置）
+      let layoutApi = null
+      ctx.inject(['layout'], (c) => {
+        layoutApi = c.layout
+        return () => {
+          layoutApi = null
+        }
+      })
+
+      let panelOpen = false
+      function MentorPill() {
+        const [on, setOn] = React.useState(panelOpen)
+        const text = STR[langState.value] || STR.zh
+        return h(
+          'button',
+          {
+            type: 'button',
+            style: S.pill,
+            title: on ? text.composerOn : text.composerOff,
+            onClick: () => {
+              const next = !panelOpen
+              panelOpen = next
+              setOn(next)
+              try {
+                if (layoutApi && typeof layoutApi.selectPanel === 'function') {
+                  layoutApi.selectPanel(next ? PANEL : null)
+                } else {
+                  console.warn('[dsh-teach-tomake] layout service unavailable')
+                }
+              } catch (err) {
+                console.warn('[dsh-teach-tomake] selectPanel failed', err)
+              }
+            },
+          },
+          h('span', { style: S.pillDot(on) }),
+          text.composer,
+        )
+      }
+      ctx.slots.inject('conversation.composer.dock', () =>
+        ctx.slots.register({ name: 'conversation.composer.dock', id: 'dev-mentor-pill', order: 30 }, MentorPill),
+      )
+
+      ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL }, () => h(MentorPage, { openSession })))
     }
 
     return { inject: ['slots'], apply }
