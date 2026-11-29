@@ -155,29 +155,47 @@ function probeTool(tool, patchText) {
   return false
 }
 
-async function readToolbox(root) {
+/** 读 toolbox.json：老格式（字符串数组）和新格式（带 notes 描述）都认。 */
+async function readToolboxState(root) {
   const file = path.join(root, 'toolbox.json')
   try {
     const parsed = JSON.parse(await readFile(file, 'utf8'))
     const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.tools) ? parsed.tools : []
-    return list.map((item) => (typeof item === 'string' ? item : String(item?.id ?? ''))).filter(Boolean)
+    const tools = list.map((item) => (typeof item === 'string' ? item : String(item?.id ?? ''))).filter(Boolean)
+    const notes = {}
+    const raw = parsed && typeof parsed.notes === 'object' ? parsed.notes : {}
+    for (const [key, value] of Object.entries(raw)) {
+      if (typeof value === 'string' && value.trim()) notes[key] = value.trim().slice(0, 1200)
+    }
+    return { tools, notes }
   } catch {
     return null
   }
 }
 
-async function writeToolbox(root, tools) {
+async function readToolbox(root) {
+  const state = await readToolboxState(root)
+  return state ? state.tools : null
+}
+
+async function writeToolbox(root, tools, notes) {
   const file = path.join(root, 'toolbox.json')
-  const payload = { tools, updatedAt: new Date().toISOString() }
+  const clean = {}
+  for (const [key, value] of Object.entries(notes ?? {})) {
+    if (typeof value === 'string' && value.trim()) clean[key] = value.trim().slice(0, 1200)
+  }
+  const payload = { tools, notes: clean, updatedAt: new Date().toISOString() }
   await writeFile(file, JSON.stringify(payload, null, 2) + '\n', 'utf8')
   return payload
 }
 
 async function buildToolbox(root, patchText) {
-  const enabled = (await readToolbox(root)) ?? TOOL_CATALOG.filter((tool) => tool.always).map((tool) => tool.id)
+  const state = await readToolboxState(root)
+  const enabled = state?.tools ?? TOOL_CATALOG.filter((tool) => tool.always).map((tool) => tool.id)
   return {
     root,
     enabled,
+    notes: state?.notes ?? {},
     catalog: TOOL_CATALOG.map((tool) => ({
       id: tool.id,
       name: tool.name,
@@ -285,6 +303,41 @@ export function apply(ctx, config = {}) {
   const webServer = ctx.webServer
   if (!webServer || typeof webServer.register !== 'function') return
 
+  /* ---------------------------------------------------------- 工具箱提示 */
+
+  const toolboxSection = { dispose: null, text: '' }
+
+  /** 把「主人选中的工具 + 各自描述」注册成 system prompt 的一段；工具箱一变就重建。 */
+  async function applyToolboxPrompt(root) {
+    if (toolboxSection.dispose) {
+      try {
+        toolboxSection.dispose()
+      } catch {
+        // 已经卸载
+      }
+      toolboxSection.dispose = null
+    }
+    const state = await readToolboxState(root)
+    if (!state || !state.tools.length) return
+    const lines = []
+    for (const id of state.tools) {
+      const known = TOOL_CATALOG.find((tool) => tool.id === id)
+      const label = known ? known.name : id
+      const note = state.notes[id] || known?.what || ''
+      lines.push(note ? `- ${label}：${note}` : `- ${label}`)
+    }
+    const text =
+      '【主人给导师挑的工具箱】下面这些工具优先使用；写了描述的，按描述里的用途和调用方式来用：\n' + lines.join('\n')
+    toolboxSection.text = text
+    const prompt = ctx.get?.('systemPrompt')
+    if (!prompt || typeof prompt.section !== 'function') return
+    try {
+      toolboxSection.dispose = prompt.section({ name: 'mentor-toolbox', order: 880, text })
+    } catch (error) {
+      console.warn('[dsh-teach-tomake] cannot register toolbox prompt', error)
+    }
+  }
+
   /* ------------------------------------------------------------ 模式开关 */
 
   const mode = { on: false, dispose: null }
@@ -324,9 +377,10 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  readConfigFile().then((saved) => {
+  readConfigFile().then(async (saved) => {
     mode.on = saved?.mode === true
     applyMode()
+    await applyToolboxPrompt(await currentRoot())
   })
 
   /** 归档位置：面板里设置过就用设置值，否则用 patch 里的 root，再否则默认值。 */
@@ -406,14 +460,18 @@ export function apply(ctx, config = {}) {
           }
         }
         if (req.method === 'GET') {
-          sendJson(res, 200, await buildToolbox(root, patchText))
+          const built = await buildToolbox(root, patchText)
+          sendJson(res, 200, { ...built, promptRegistered: Boolean(toolboxSection.dispose), promptText: toolboxSection.text })
           return
         }
         if (req.method === 'POST') {
           const body = await readBody(req)
           const tools = Array.isArray(body?.tools) ? body.tools.map(String).filter(Boolean) : []
-          const saved = await writeToolbox(root, tools)
-          sendJson(res, 200, { ok: true, ...(await buildToolbox(root, patchText)), saved: saved.tools })
+          const notes = body?.notes && typeof body.notes === 'object' ? body.notes : {}
+          const saved = await writeToolbox(root, tools, notes)
+          await applyToolboxPrompt(root)
+          const built = await buildToolbox(root, patchText)
+          sendJson(res, 200, { ok: true, ...built, saved: saved.tools, notes: saved.notes, promptRegistered: Boolean(toolboxSection.dispose), promptText: toolboxSection.text })
           return
         }
       }

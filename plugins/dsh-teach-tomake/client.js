@@ -82,6 +82,9 @@ window.__ModuleLoader__.load({
         pickFile: '选择文件…',
         pickDir: '选择文件夹…',
         picking: '等待选择…',
+        noteEdit: '写描述（用途 / 怎么调用）',
+        notePlaceholder: '例如：ffmpeg —— 命令行抽帧：ffmpeg -i in.mp4 -vf fps=1 out/%03d.png；裁剪：-ss 10 -t 5',
+        noteEmpty: '还没写描述，点 ✎ 补上，导师会照它调用',
         add: '添加',
         save: '保存',
         saved: '已保存',
@@ -156,6 +159,9 @@ window.__ModuleLoader__.load({
         pickFile: 'Pick a file…',
         pickDir: 'Pick a folder…',
         picking: 'Waiting for the picker…',
+        noteEdit: 'Describe it (purpose / how to call)',
+        notePlaceholder: 'e.g. ffmpeg — extract frames: ffmpeg -i in.mp4 -vf fps=1 out/%03d.png; trim: -ss 10 -t 5',
+        noteEmpty: 'No description yet — click ✎; the mentor follows it when calling',
         add: 'Add',
         save: 'Save',
         saved: 'Saved',
@@ -941,6 +947,8 @@ window.__ModuleLoader__.load({
       const [rawView, setRawView] = React.useState(null)
       const [savedAt, setSavedAt] = React.useState(0)
       const [picking, setPicking] = React.useState(false)
+      const [editingNote, setEditingNote] = React.useState('')
+      const [noteDraft, setNoteDraft] = React.useState('')
       const [settingsOpen, setSettingsOpen] = React.useState(false)
       const [pathDraft, setPathDraft] = React.useState('')
       const [pathInfo, setPathInfo] = React.useState(null)
@@ -1023,12 +1031,12 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function saveToolbox(tools) {
+      async function saveToolbox(tools, notes) {
         try {
           const res = await fetch('/teach/api/toolbox', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ tools }),
+            body: JSON.stringify({ tools, notes: notes ?? (toolbox ? toolbox.notes || {} : {}) }),
           })
           if (!res.ok) throw new Error('HTTP ' + res.status)
           setToolbox(await res.json())
@@ -1036,6 +1044,17 @@ window.__ModuleLoader__.load({
         } catch (err) {
           console.warn('[dsh-teach-tomake] toolbox save failed', err)
         }
+      }
+
+      /** 保存某个工具的「用途 / 怎么调用」描述，全部工具一起回写。 */
+      async function saveNote(id, text) {
+        if (!toolbox) return
+        const notes = { ...(toolbox.notes || {}) }
+        if (text.trim()) notes[id] = text.trim()
+        else delete notes[id]
+        await saveToolbox(toolbox.enabled, notes)
+        setEditingNote('')
+        setNoteDraft('')
       }
 
       function toggleTool(id) {
@@ -1548,19 +1567,54 @@ window.__ModuleLoader__.load({
                   'div',
                   { style: { marginTop: 8 } },
                   h('div', { style: { ...S.asideHead, paddingLeft: 0 } }, t.toolboxAdd),
-                  customTools.map((id) =>
-                    h(
+                  customTools.map((id) => {
+                    const note = (toolbox.notes && toolbox.notes[id]) || ''
+                    const editing = editingNote === id
+                    return h(
                       'div',
-                      { key: id, style: S.toolItem },
-                      h('button', { type: 'button', style: S.toolSwitch(true), onClick: () => toggleTool(id) }, h('span', { style: S.toolSwitchKnob(true) })),
+                      { key: id, style: { ...S.toolItem, flexDirection: 'column', alignItems: 'stretch', gap: 4 } },
                       h(
                         'div',
-                        { style: { flex: 1, minWidth: 0 } },
-                        h('div', { style: { ...S.toolName, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: id }, shortName(id)),
-                        /[\\/]/.test(id) ? h('div', { style: { ...S.toolWhat, wordBreak: 'break-all' } }, id) : null,
+                        { style: { display: 'flex', alignItems: 'center', gap: 8 } },
+                        h('button', { type: 'button', style: S.toolSwitch(true), onClick: () => toggleTool(id) }, h('span', { style: S.toolSwitchKnob(true) })),
+                        h(
+                          'div',
+                          { style: { flex: 1, minWidth: 0 } },
+                          h('div', { style: { ...S.toolName, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: id }, shortName(id)),
+                          /[\\/]/.test(id) ? h('div', { style: { ...S.toolWhat, wordBreak: 'break-all' } }, id) : null,
+                        ),
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            title: t.noteEdit,
+                            style: { ...S.btn, padding: '2px 7px', fontSize: 11 },
+                            onClick: () => {
+                              setEditingNote(editing ? '' : id)
+                              setNoteDraft(note)
+                            },
+                          },
+                          editing ? '×' : '✎',
+                        ),
                       ),
-                    ),
-                  ),
+                      editing
+                        ? h(
+                            'div',
+                            { style: { display: 'flex', gap: 6, alignItems: 'flex-start', marginTop: 2 } },
+                            h('textarea', {
+                              value: noteDraft,
+                              rows: 3,
+                              placeholder: t.notePlaceholder,
+                              style: { ...S.input, height: 'auto', minHeight: 56, resize: 'vertical', fontFamily: 'inherit', lineHeight: '18px' },
+                              onChange: (event) => setNoteDraft(event.target.value),
+                            }),
+                            h('button', { type: 'button', style: S.primaryBtn, onClick: () => void saveNote(id, noteDraft) }, t.save),
+                          )
+                        : note
+                          ? h('div', { style: { ...S.toolWhat, whiteSpace: 'pre-wrap', paddingLeft: 44 } }, note)
+                          : h('div', { style: { ...S.toolWhat, paddingLeft: 44 } }, t.noteEmpty),
+                    )
+                  }),
                 )
               : null,
             h(
