@@ -1367,6 +1367,70 @@ function renderInline(text, base, images) {
       while (i < lines.length) {
         const line = lines[i]
 
+        // ```card 代码卡：编号 | 行号 | 代码 | 作用（可先写一行 # 标题）
+        if (/^\s*```card\s*$/.test(line)) {
+          i += 1
+          let caption = ''
+          if (i < lines.length && /^\s*#\s+/.test(lines[i])) {
+            caption = lines[i].replace(/^\s*#\s+/, '')
+            i += 1
+          }
+          const cardRows = []
+          while (i < lines.length && !/^\s*```/.test(lines[i])) {
+            const raw = lines[i].trim()
+            if (raw) {
+              const cells = raw.split('|').map((cell) => cell.trim())
+              cardRows.push({
+                no: cells[0] || String(cardRows.length + 1),
+                line: cells[1] || '',
+                code: cells[2] || '',
+                what: cells.slice(3).join(' | '),
+              })
+            }
+            i += 1
+          }
+          i += 1
+          blocks.push(
+            h(
+              'div',
+              { key: 'card' + blocks.length, style: { margin: '14px 0' } },
+              caption ? h('div', { style: { ...S.mdH, fontSize: 15, marginBottom: 8 } }, caption) : null,
+              h(
+                'div',
+                { style: S.tableWrap },
+                h(
+                  'table',
+                  { style: S.table },
+                  h(
+                    'thead',
+                    null,
+                    h(
+                      'tr',
+                      null,
+                      ['编号', '行号', '代码', '作用'].map((label, ci) => h('th', { key: ci, style: S.th }, label)),
+                    ),
+                  ),
+                  h(
+                    'tbody',
+                    null,
+                    cardRows.map((row, ri) =>
+                      h(
+                        'tr',
+                        { key: ri },
+                        h('td', { style: { ...S.td, width: 56 } }, h('span', { style: S.mdTag }, row.no)),
+                        h('td', { style: { ...S.td, width: 56, color: C.dim } }, row.line),
+                        h('td', { style: { ...S.td, width: '42%' } }, h('code', { style: S.mdCode }, row.code)),
+                        h('td', { style: S.td }, renderInline(row.what, base, images)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+          continue
+        }
+
         if (/^\s*```/.test(line)) {
           i += 1
           const code = []
@@ -2911,6 +2975,34 @@ function MentorPage(props) {
               )
             : null
 
+          // 多份文档时给一排切换标签，方便直接挑要看的教程
+          const docTabs =
+            lesson.docs.length > 1
+              ? h(
+                  'div',
+                  { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
+                  lesson.docs.map((entry) => {
+                    const on = doc && doc.path === entry.path
+                    return h(
+                      'button',
+                      {
+                        key: entry.path,
+                        type: 'button',
+                        style: {
+                          ...S.tab(on),
+                          fontSize: 11.5,
+                          padding: '0 10px',
+                          height: 26,
+                        },
+                        title: entry.name,
+                        onClick: () => void previewDoc(entry),
+                      },
+                      entry.name.replace(/\.md$/i, ''),
+                    )
+                  }),
+                )
+              : null
+
           let pane = null
           if (tab === 'doc') {
             if (doc.status === 'ready') {
@@ -3056,7 +3148,7 @@ function MentorPage(props) {
             pane = rows.length ? h('div', null, rows) : h('div', { style: { color: C.dim, fontSize: 13 } }, t.noFiles)
           }
 
-          content = h('div', null, head, editBarNode, pane)
+          content = h('div', null, head, tab === 'doc' ? docTabs : null, editBarNode, pane)
         }
 
         body = h('div', { style: S.body }, aside, h('div', { style: S.main, ref: contentRef }, content))
