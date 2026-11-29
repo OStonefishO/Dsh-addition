@@ -660,7 +660,19 @@ window.__ModuleLoader__.load({
         textOverflow: 'ellipsis',
         whiteSpace: 'nowrap',
       },
-      cardMeta: { flex: '0 0 auto', fontSize: 10.5, color: C.dim, whiteSpace: 'nowrap' },      mdFig: {
+      cardLead: { color: C.dim, fontWeight: 400, marginRight: 2 },
+      cardRun: {
+        flex: '0 1 auto',
+        minWidth: 0,
+        maxWidth: '46%',
+        fontSize: 11.5,
+        color: C.text,
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+        paddingLeft: 10,
+        borderLeft: '1px solid ' + C.line2,
+      },      cardMeta: { flex: '0 0 auto', fontSize: 10.5, color: C.dim, whiteSpace: 'nowrap' },      mdFig: {
         display: 'inline-block',
         padding: '0 7px',
         height: 20,
@@ -1398,6 +1410,8 @@ function renderInline(text, base, images) {
       const blocks = []
       let i = 0
       let lastHeading = ''
+      let pendingTopic = ''
+      let pendingOutcome = ''
       let docTitle = ''
       for (const probe of lines) {
         const hitHeading = /^#{1,6}\s+(.*)$/.exec(probe)
@@ -1421,15 +1435,25 @@ function renderInline(text, base, images) {
         if (/^\s*```card\s*$/.test(line)) {
           i += 1
           let caption = ''
-          let purpose = ''
-          // 功能行与 # 小标题谁先谁后都认
-          for (let guard = 0; guard < 2; guard += 1) {
-            if (i < lines.length && !purpose && /^\s*(>|功能[:：])/.test(lines[i])) {
-              purpose = lines[i].replace(/^\s*(>\s*|功能[:：]\s*)/, '').trim()
+          let topic = pendingTopic
+          let outcome = pendingOutcome
+          pendingTopic = ''
+          pendingOutcome = ''
+          // 卡片头：> 关于：…（这段代码讲什么）/ > 运行：…（跑起来会看到什么）/ # 小标题，顺序随意
+          for (let guard = 0; guard < 4; guard += 1) {
+            if (i >= lines.length) break
+            const meta = /^\s*>\s*(关于|功能|主题|讲什么|运行|结果|效果)\s*[:：]\s*(.*)$/.exec(lines[i])
+            if (meta) {
+              const value = String(meta[2] || '').trim()
+              if (/运行|结果|效果/.test(meta[1])) {
+                if (!outcome) outcome = value
+              } else if (!topic) {
+                topic = value
+              }
               i += 1
               continue
             }
-            if (i < lines.length && !caption && /^\s*#\s+/.test(lines[i])) {
+            if (!caption && /^\s*#\s+/.test(lines[i])) {
               caption = lines[i].replace(/^\s*#\s+/, '')
               i += 1
               continue
@@ -1459,8 +1483,13 @@ function renderInline(text, base, images) {
                 'div',
                 { style: S.cardHead },
                 h('span', { style: S.cardTag }, '代码卡'),
-                h('span', { style: S.cardWhat }, purpose || caption || lastHeading || docTitle || docName || '这段代码的作用'),
-                caption && purpose ? h('span', { style: S.cardMeta }, caption) : null,
+                h(
+                  'span',
+                  { style: S.cardWhat },
+                  h('span', { style: S.cardLead }, '关于：'),
+                  topic || caption || lastHeading || docTitle || docName || '本段代码',
+                ),
+                outcome ? h('span', { style: S.cardRun }, h('span', { style: S.cardLead }, '运行：') , outcome) : null,
                 h('span', { style: S.cardMeta }, cardRows.length + ' 行'),
               ),
               h(
@@ -1521,6 +1550,10 @@ function renderInline(text, base, images) {
           }
           // 长得像代码卡的表（含「编号 / 代码」列）→ 顶部标一张「功能」条
           const looksCard = head.some((cell) => /编号|No\.?/i.test(cell)) && head.some((cell) => /代码|code/i.test(cell))
+          const cardTopic = pendingTopic
+          const cardOutcome = pendingOutcome
+          pendingTopic = ''
+          pendingOutcome = ''
           const table = h(
             'div',
             { key: 'tw' + blocks.length, style: S.tableWrap },
@@ -1546,7 +1579,15 @@ function renderInline(text, base, images) {
                     'div',
                     { style: S.cardHead },
                     h('span', { style: S.cardTag }, '代码卡'),
-                    h('span', { style: S.cardWhat }, lastHeading || docTitle || docName || '这段代码的作用'),
+                    h(
+                      'span',
+                      { style: S.cardWhat },
+                      h('span', { style: S.cardLead }, '关于：'),
+                      cardTopic || lastHeading || docTitle || docName || '本段代码',
+                    ),
+                    cardOutcome
+                      ? h('span', { style: S.cardRun }, h('span', { style: S.cardLead }, '运行：'), cardOutcome)
+                      : null,
                     h('span', { style: S.cardMeta }, rows.length + ' 行'),
                   ),
                   table,
@@ -1572,6 +1613,19 @@ function renderInline(text, base, images) {
 
         if (/^\s*(---|\*\*\*|___)\s*$/.test(line)) {
           blocks.push(h('hr', { key: 'hr' + blocks.length, style: S.hr }))
+          i += 1
+          continue
+        }
+
+        // 表格上方的 > 关于：… / > 运行：… 是「卡片说明」，吃掉不显示
+        const looseMeta = /^\s*>\s*(关于|功能|主题|讲什么|运行|结果|效果)\s*[:：]\s*(.*)$/.exec(line)
+        if (looseMeta) {
+          const value = String(looseMeta[2] || '').trim()
+          if (/运行|结果|效果/.test(looseMeta[1])) {
+            if (!pendingOutcome) pendingOutcome = value
+          } else if (!pendingTopic) {
+            pendingTopic = value
+          }
           i += 1
           continue
         }
