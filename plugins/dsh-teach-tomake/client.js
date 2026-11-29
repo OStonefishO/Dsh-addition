@@ -87,6 +87,26 @@ window.__ModuleLoader__.load({
         notePlaceholder: '例如：ffmpeg —— 命令行抽帧：ffmpeg -i in.mp4 -vf fps=1 out/%03d.png；裁剪：-ss 10 -t 5',
         noteEmpty: '还没写描述，点铅笔按钮补上，导师会照它调用',
         newFolder: '新建文件夹',
+        folderShort: '文件夹',
+        lessonShort: '课程',
+        newLesson: '新建课程',
+        newLessonHint: '建一门空课程（自动编号，之后可改名）',
+        lessonDraftPh: '课程名，例如 帧动画基础',
+        rename: '重命名',
+        renamePh: '新名字',
+        askMentor: '让导师来做这门课',
+        removeItem: '移除',
+        editCourse: '手动修改课程',
+        editCourseOn: '退出手动修改',
+        addDoc: '＋ 新建教程',
+        addImage: '＋ 添加成品图',
+        addFolder: '＋ 添加工程目录',
+        addFileHint: '只能选文件；目录请用下面那个按钮',
+        editDoc: '编辑内容',
+        removeConfirm: '要移除这个吗？',
+        removeHasContent: '里面有 N 项内容，移除后可以恢复。',
+        undo: '恢复',
+        removed: '已移除',
         newSubfolder: '在这里建子文件夹',
         moveTo: '移动到…',
         deleteItem: '删除（进回收站）',
@@ -193,6 +213,26 @@ window.__ModuleLoader__.load({
         notePlaceholder: 'e.g. ffmpeg — extract frames: ffmpeg -i in.mp4 -vf fps=1 out/%03d.png; trim: -ss 10 -t 5',
         noteEmpty: 'No description yet — click the pencil; the mentor follows it when calling',
         newFolder: 'New folder',
+        folderShort: 'Folder',
+        lessonShort: 'Course',
+        newLesson: 'New course',
+        newLessonHint: 'Create an empty course (auto-numbered, renameable)',
+        lessonDraftPh: 'Course name, e.g. frame animation',
+        rename: 'Rename',
+        renamePh: 'New name',
+        askMentor: 'Ask the mentor to fill this course',
+        removeItem: 'Remove',
+        editCourse: 'Edit course',
+        editCourseOn: 'Exit editing',
+        addDoc: '＋ New doc',
+        addImage: '＋ Add image',
+        addFolder: '＋ Add folder',
+        addFileHint: 'files only; use the folder button below',
+        editDoc: 'Edit',
+        removeConfirm: 'Remove this?',
+        removeHasContent: 'It holds N items; you can restore it afterwards.',
+        undo: 'Restore',
+        removed: 'Removed',
         newSubfolder: 'New subfolder here',
         moveTo: 'Move to…',
         deleteItem: 'Delete (to trash)',
@@ -1372,6 +1412,15 @@ function MentorPage(props) {
       const [hitsOpen, setHitsOpen] = React.useState(false)
       const [scopes, setScopes] = React.useState({ title: true, file: true, doc: true })
       const [dragRel, setDragRel] = React.useState('')
+      const [editMode, setEditMode] = React.useState(false)
+      const [menu, setMenu] = React.useState(null)
+      const [renameFor, setRenameFor] = React.useState(null)
+      const [renameDraft, setRenameDraft] = React.useState('')
+      const [newLessonFor, setNewLessonFor] = React.useState(null)
+      const [lessonDraft, setLessonDraft] = React.useState('')
+      const [docEditor, setDocEditor] = React.useState(null)
+      const [removeFor, setRemoveFor] = React.useState(null)
+      const [undoRemove, setUndoRemove] = React.useState(null)
       const [dropRel, setDropRel] = React.useState('')
       const [dropMode, setDropMode] = React.useState('into')
       const [highlightColor, setHighlightColor] = React.useState('#ffd54a')
@@ -1476,6 +1525,84 @@ function MentorPage(props) {
         }
       }
 
+      /* ---------------------------------------------------- 改名 / 新建 / 编辑 */
+
+      async function renameNode(rel, name) {
+        const out = await op('rename', { rel, name })
+        if (out) {
+          setRenameFor(null)
+          setRenameDraft('')
+          await load()
+        }
+      }
+
+      async function createLesson(parent, name) {
+        const out = await op('newLesson', { parent: parent || '', name: name || '未命名课程' })
+        if (out) {
+          setNewLessonFor(null)
+          setLessonDraft('')
+          if (parent) setExpanded((prev) => ({ ...prev, [parent]: true }))
+          setTrashView(false)
+          setSelected(out.rel)
+          await load()
+        }
+      }
+
+      async function addLessonItem(kind) {
+        if (!lesson) return
+        if (kind === 'image' || kind === 'file') {
+          const picked = await pickFile()
+          if (!picked) return
+          await op('lesson/add', { lesson: lesson.id, kind: kind === 'file' ? 'folder' : 'image', source: picked })
+          await load()
+          return
+        }
+        await op('lesson/add', { lesson: lesson.id, kind })
+        await load()
+      }
+
+      async function pickFile() {
+        try {
+          const res = await fetch('/teach/api/pick', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ kind: 'file' }),
+          })
+          const json = await res.json()
+          return json && json.ok ? json.path : ''
+        } catch {
+          return ''
+        }
+      }
+
+      async function saveDoc() {
+        if (!docEditor) return
+        const out = await op('lesson/writeDoc', { path: docEditor.path, content: docEditor.text })
+        if (out) {
+          setDocEditor(null)
+          await load()
+        }
+      }
+
+      async function askRemove(target) {
+        setRemoveFor(target)
+        setMenu(null)
+      }
+
+      async function doRemove() {
+        if (!removeFor) return
+        const res = await op('lesson/remove', { path: removeFor.path })
+        if (res) {
+          setRemoveFor(null)
+          setUndoRemove({ id: res.id, name: removeFor.name, count: res.count || 0 })
+        }
+      }
+
+      async function undoLatest() {
+        if (!undoRemove) return
+        await op('lesson/restoreFile', { id: undoRemove.id })
+        setUndoRemove(null)
+      }
       /** 同层排序：把 draggedRel 插到 targetName 后面 */
       async function reorderAfter(parent, draggedRel, targetName) {
         const name = draggedRel.split('/').pop()
@@ -1974,6 +2101,11 @@ function MentorPage(props) {
                   if (parentOf(from) !== parent) return
                   void reorderAfter(parent, from, node.name)
                 },
+                onContextMenu: (event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setMenu({ x: event.clientX, y: event.clientY, node })
+                },
                 style: {
                   ...S.treeRow(active),
                   paddingLeft: 4 + depth * 16,
@@ -2109,7 +2241,7 @@ function MentorPage(props) {
                   setFolderName('')
                 },
               },
-              '＋ ' + t.newFolder,
+              '＋ ' + t.folderShort,
             ),
             h(
               'button',
@@ -2119,6 +2251,19 @@ function MentorPage(props) {
                 onClick: () => setTrashView((value) => !value),
               },
               t.trash + ' (' + trashItems.length + ')',
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                style: { ...S.btnSm, flex: 1 },
+                title: t.newLessonHint,
+                onClick: () => {
+                  setNewLessonFor({ parent: '' })
+                  setLessonDraft('')
+                },
+              },
+              '＋ ' + t.lessonShort,
             ),
           ),
           opError ? h('div', { style: { ...S.errBox, margin: '0 8px 8px', fontSize: 11 } }, opError) : null,
@@ -2146,6 +2291,21 @@ function MentorPage(props) {
         const searchBox = h(
           'div',
           { style: { marginLeft: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 } },
+          h(
+            'button',
+            {
+              type: 'button',
+              style: {
+                ...S.btnSm,
+                borderColor: editMode ? C.brand : C.line2,
+                color: editMode ? C.brand : C.text,
+                background: editMode ? 'rgba(58,160,255,0.14)' : 'transparent',
+              },
+              title: t.editCourse,
+              onClick: () => setEditMode((value) => !value),
+            },
+            editMode ? t.editCourseOn : t.editCourse,
+          ),
           h(
             'div',
             { style: { display: 'flex', gap: 4, alignItems: 'center' } },
@@ -2315,6 +2475,66 @@ function MentorPage(props) {
             ),
           )
 
+          const editBarNode = editMode
+            ? h(
+                'div',
+                { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
+                tab === 'doc'
+                  ? [
+                      h(
+                        'button',
+                        { key: 'adddoc', type: 'button', style: S.btnSm, onClick: () => void addLessonItem('doc') },
+                        t.addDoc,
+                      ),
+                      ...lesson.docs.map((entry) =>
+                        h(
+                          'span',
+                          { key: entry.path, style: { display: 'inline-flex', gap: 4, alignItems: 'center' } },
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              style: S.btnSm,
+                              title: entry.name,
+                              onClick: async () => {
+                                const res = await fetch('/teach/file?p=' + encodeURIComponent(entry.path), { cache: 'no-store' })
+                                const text = await res.text()
+                                setDocEditor({ path: entry.path, name: entry.name, text })
+                              },
+                            },
+                            '✎ ' + entry.name,
+                          ),
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              style: { ...S.btnSm, width: 20, padding: 0 },
+                              title: t.removeItem,
+                              onClick: () => void askRemove({ path: entry.path, name: entry.name }),
+                            },
+                            Ic.trash(12),
+                          ),
+                        ),
+                      ),
+                    ]
+                  : tab === 'images'
+                    ? [
+                        h(
+                          'button',
+                          { key: 'addimg', type: 'button', style: S.btnSm, onClick: () => void addLessonItem('image') },
+                          t.addImage,
+                        ),
+                      ]
+                    : [
+                        h(
+                          'button',
+                          { key: 'addfolder', type: 'button', style: S.btnSm, onClick: () => void addLessonItem('folder') },
+                          t.addFolder,
+                        ),
+                      ],
+              )
+            : null
+
           let pane = null
           if (tab === 'doc') {
             if (doc.status === 'ready') {
@@ -2335,6 +2555,36 @@ function MentorPage(props) {
                     h(
                       'figure',
                       { key: img.path, style: { ...S.card, margin: 0 } },
+                      editMode
+                        ? h(
+                            'button',
+                            {
+                              type: 'button',
+                              title: t.removeItem,
+                              style: {
+                                position: 'absolute',
+                                top: 6,
+                                right: 6,
+                                zIndex: 2,
+                                width: 22,
+                                height: 22,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                borderRadius: 7,
+                                border: '1px solid ' + C.line2,
+                                background: 'rgba(6,9,14,0.8)',
+                                color: C.dim,
+                                cursor: 'pointer',
+                              },
+                              onClick: (event) => {
+                                event.stopPropagation()
+                                void askRemove({ path: img.path, name: img.name })
+                              },
+                            },
+                            Ic.close(12),
+                          )
+                        : null,
                       h(
                         'button',
                         {
@@ -2375,13 +2625,28 @@ function MentorPage(props) {
               : h('div', { style: { color: C.dim, fontSize: 13 } }, t.noImages)
           } else {
             const rows = []
-            const rowBtn = (key, icon, label, onClick, extra) =>
+            const rowBtn = (key, icon, label, onClick, extra, removePath) =>
               h(
                 'button',
                 { key, type: 'button', style: S.rowBtn, onClick, title: label },
                 h('span', null, icon),
                 h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, label),
                 extra || null,
+                editMode && removePath
+                  ? h(
+                      'span',
+                      {
+                        role: 'button',
+                        title: t.removeItem,
+                        style: { ...S.btnSm, width: 20, padding: 0, marginLeft: 6, display: 'inline-flex' },
+                        onClick: (event) => {
+                          event.stopPropagation()
+                          void askRemove({ path: removePath, name: label })
+                        },
+                      },
+                      Ic.trash(12),
+                    )
+                  : null,
               )
 
             if (lesson.folders.length) {
@@ -2394,6 +2659,7 @@ function MentorPage(props) {
                     name + '/',
                     () => void openPath(lesson.dir + '/' + name),
                     h('span', { style: S.chip }, t.open),
+                    lesson.dir + '/' + name,
                   ),
                 ),
               )
@@ -2401,20 +2667,20 @@ function MentorPage(props) {
             if (lesson.docs.length) {
               rows.push(h('div', { key: 'dh', style: { ...S.asideHead, paddingLeft: 0, marginTop: 10 } }, t.docs))
               lesson.docs.forEach((entry) =>
-                rows.push(rowBtn('d' + entry.path, Ic.doc(14), entry.name, () => void previewDoc(entry), h('span', { style: S.chip }, t.preview))),
+                rows.push(rowBtn('d' + entry.path, Ic.doc(14), entry.name, () => void previewDoc(entry), h('span', { style: S.chip }, t.preview), entry.path)),
               )
             }
             if (lesson.extras.length) {
               rows.push(h('div', { key: 'eh', style: { ...S.asideHead, paddingLeft: 0, marginTop: 10 } }, t.extras))
               lesson.extras.forEach((entry) =>
-                rows.push(rowBtn('e' + entry.path, Ic.doc(14), entry.name, () => void previewRaw(entry), h('span', { style: S.chip }, t.preview))),
+                rows.push(rowBtn('e' + entry.path, Ic.doc(14), entry.name, () => void previewRaw(entry), h('span', { style: S.chip }, t.preview), entry.path)),
               )
             }
             rows.push(h('div', { key: 'hint', style: { ...S.toolWhat, marginTop: 12 } }, t.projectHint))
             pane = rows.length ? h('div', null, rows) : h('div', { style: { color: C.dim, fontSize: 13 } }, t.noFiles)
           }
 
-          content = h('div', null, head, pane)
+          content = h('div', null, head, editBarNode, pane)
         }
 
         body = h('div', { style: S.body }, aside, h('div', { style: S.main, ref: contentRef }, content))
@@ -2865,6 +3131,224 @@ function MentorPage(props) {
           )
         : null
 
+      const rootAbs = (pathInfo && pathInfo.root) || (catalog && catalog.root) || ''
+
+      const menuNode = menu
+        ? h(
+            'div',
+            {
+              style: {
+                position: 'fixed',
+                left: menu.x,
+                top: menu.y,
+                zIndex: 90,
+                minWidth: 168,
+                padding: 6,
+                borderRadius: 10,
+                border: '1px solid ' + C.line2,
+                background: C.layer1,
+                boxShadow: '0 16px 40px rgba(0,0,0,0.45)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 2,
+              },
+              onMouseDown: (event) => event.stopPropagation(),
+            },
+            h(
+              'button',
+              {
+                type: 'button',
+                style: { ...S.btnSm, justifyContent: 'flex-start', border: '1px solid transparent', background: 'transparent' },
+                onClick: () => {
+                  setRenameFor(menu.node.rel)
+                  setRenameDraft(menu.node.name)
+                  setMenu(null)
+                },
+              },
+              t.rename,
+            ),
+            menu.node.type === 'course'
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    style: { ...S.btnSm, justifyContent: 'flex-start', border: '1px solid transparent', background: 'transparent' },
+                    onClick: () => {
+                      const rel = menu.node.rel
+                      setMenu(null)
+                      openSession(
+                        '请在课程 `' + rootAbs + '\\' + rel.replace(/\//g, '\\') + '` 里继续做内容：先读它的 README，再按导师模式的规矩补教程/成品图/工程。',
+                      )
+                    },
+                  },
+                  t.askMentor,
+                )
+              : null,
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'dm-danger',
+                style: { ...S.btnSm, justifyContent: 'flex-start' },
+                onClick: () => {
+                  const node = menu.node
+                  setMenu(null)
+                  setDeleteFor({
+                    rel: node.rel,
+                    name: node.type === 'course' ? node.lesson?.title || node.name : node.name,
+                    folder: node.type === 'folder',
+                  })
+                },
+              },
+              t.deleteItem,
+            ),
+          )
+        : null
+
+      const renameModal = renameFor
+        ? h(
+            'div',
+            { style: S.modalWrap, onMouseDown: () => setRenameFor(null) },
+            h(
+              'div',
+              { style: S.modal, onMouseDown: (event) => event.stopPropagation() },
+              h('div', { style: S.modalTitle }, t.rename + ' · ' + renameFor),
+              h('input', {
+                value: renameDraft,
+                placeholder: t.renamePh,
+                style: { ...S.input, width: '100%', marginBottom: 12 },
+                onChange: (event) => setRenameDraft(event.target.value),
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter') void renameNode(renameFor, renameDraft)
+                },
+              }),
+              opError ? h('div', { style: { ...S.errBox, marginBottom: 10 } }, opError) : null,
+              h(
+                'div',
+                { style: S.modalActions },
+                h('button', { type: 'button', style: S.btn, onClick: () => setRenameFor(null) }, t.cancel),
+                h('button', { type: 'button', style: S.primaryBtn, onClick: () => void renameNode(renameFor, renameDraft) }, t.save),
+              ),
+            ),
+          )
+        : null
+
+      const newLessonModal = newLessonFor
+        ? h(
+            'div',
+            { style: S.modalWrap, onMouseDown: () => setNewLessonFor(null) },
+            h(
+              'div',
+              { style: S.modal, onMouseDown: (event) => event.stopPropagation() },
+              h('div', { style: S.modalTitle }, t.newLesson + (newLessonFor.parent ? ' · ' + newLessonFor.parent : '')),
+              h('input', {
+                value: lessonDraft,
+                placeholder: t.lessonDraftPh,
+                style: { ...S.input, width: '100%', marginBottom: 12 },
+                onChange: (event) => setLessonDraft(event.target.value),
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter') void createLesson(newLessonFor.parent, lessonDraft)
+                },
+              }),
+              opError ? h('div', { style: { ...S.errBox, marginBottom: 10 } }, opError) : null,
+              h(
+                'div',
+                { style: S.modalActions },
+                h('button', { type: 'button', style: S.btn, onClick: () => setNewLessonFor(null) }, t.cancel),
+                h('button', { type: 'button', style: S.primaryBtn, onClick: () => void createLesson(newLessonFor.parent, lessonDraft) }, t.create),
+              ),
+            ),
+          )
+        : null
+
+      const docModal = docEditor
+        ? h(
+            'div',
+            { style: S.modalWrap, onMouseDown: () => setDocEditor(null) },
+            h(
+              'div',
+              { style: { ...S.modal, width: 820 }, onMouseDown: (event) => event.stopPropagation() },
+              h('div', { style: { ...S.toolsHead } }, h('span', { style: S.toolsTitle }, docEditor.name)),
+              h('textarea', {
+                value: docEditor.text,
+                style: {
+                  width: '100%',
+                  minHeight: 380,
+                  marginBottom: 12,
+                  padding: 12,
+                  borderRadius: 10,
+                  border: '1px solid ' + C.line2,
+                  background: C.layer2,
+                  color: C.text,
+                  font: '13px/1.7 Consolas, "Microsoft YaHei", monospace',
+                  resize: 'vertical',
+                },
+                onChange: (event) => setDocEditor({ ...docEditor, text: event.target.value }),
+              }),
+              opError ? h('div', { style: { ...S.errBox, marginBottom: 10 } }, opError) : null,
+              h(
+                'div',
+                { style: S.modalActions },
+                h('button', { type: 'button', style: S.btn, onClick: () => setDocEditor(null) }, t.cancel),
+                h('button', { type: 'button', style: S.primaryBtn, onClick: () => void saveDoc() }, t.save),
+              ),
+            ),
+          )
+        : null
+
+      const removeModal = removeFor
+        ? h(
+            'div',
+            { style: S.modalWrap, onMouseDown: () => setRemoveFor(null) },
+            h(
+              'div',
+              { style: S.modal, onMouseDown: (event) => event.stopPropagation() },
+              h('div', { style: S.modalTitle }, t.removeConfirm + ' · ' + removeFor.name),
+              h('div', { style: { ...S.modalBody } }, removeFor.path),
+              opError ? h('div', { style: { ...S.errBox, marginBottom: 10 } }, opError) : null,
+              h(
+                'div',
+                { style: S.modalActions },
+                h('button', { type: 'button', style: S.btn, onClick: () => setRemoveFor(null) }, t.cancel),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    style: { ...S.primaryBtn, background: C.err, borderColor: C.err },
+                    onClick: () => void doRemove(),
+                  },
+                  t.removeItem,
+                ),
+              ),
+            ),
+          )
+        : null
+
+      const undoBar = undoRemove
+        ? h(
+            'div',
+            {
+              style: {
+                position: 'fixed',
+                left: 24,
+                bottom: 24,
+                zIndex: 95,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '8px 12px',
+                borderRadius: 10,
+                border: '1px solid ' + C.line2,
+                background: C.layer1,
+                boxShadow: '0 12px 32px rgba(0,0,0,0.45)',
+                fontSize: 12,
+              },
+            },
+            h('span', null, t.removed + ' ' + undoRemove.name + (undoRemove.count ? '（' + undoRemove.count + ' 项）' : '')),
+            h('button', { type: 'button', style: S.btnSm, onClick: () => void undoLatest() }, t.undo),
+            h('button', { type: 'button', style: { ...S.btnSm, width: 20, padding: 0 }, onClick: () => setUndoRemove(null) }, Ic.close(11)),
+          )
+        : null
       const dangerCss =
         '.dm-danger{color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-border-l2);background:transparent;' +
         'transition:color .12s,border-color .12s,background .12s}' +
@@ -2872,7 +3356,7 @@ function MentorPage(props) {
 
       return h(
         'div',
-        { style: S.root },
+        { style: S.root, onMouseDown: () => menu && setMenu(null) },
         h('style', null, dangerCss),
         header,
         body,
@@ -2882,6 +3366,12 @@ function MentorPage(props) {
         folderModal,
         moveModal,
         deleteModal,
+        renameModal,
+        newLessonModal,
+        docModal,
+        removeModal,
+        menuNode,
+        undoBar,
         viewer,
         installModal,
         rawModal,

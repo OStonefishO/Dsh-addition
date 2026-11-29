@@ -12,8 +12,8 @@
  * 只碰 `D:\导师模式` 里的文件与用户自己的工具箱清单，不写 profile 配置。
  */
 import { spawn } from 'node:child_process'
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { existsSync, statSync } from 'node:fs'
+import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -732,6 +732,244 @@ export function apply(ctx, config = {}) {
         return
       }
 
+      /* -------------------------------------------- 重命名 / 新建课程 / 文件编辑 */
+
+      if (req.method === 'POST' && pathname === '/teach/api/rename') {
+        const body = await readBody(req)
+        const rel = safeRel(body?.rel)
+        const rawName = String(body?.name ?? '').trim()
+        if (!rel || rel === null || !rawName) {
+          sendJson(res, 400, { ok: false, error: '参数不对' })
+          return
+        }
+        if (/[\\/:*?"<>|]/.test(rawName)) {
+          sendJson(res, 400, { ok: false, error: '名字里不能有 \\ / : * ? " < > |' })
+          return
+        }
+        const src = path.join(root, rel)
+        if (!existsSync(src)) {
+          sendJson(res, 404, { ok: false, error: '目标不存在' })
+          return
+        }
+        const oldName = path.basename(rel)
+        // 课程保留 NNN- 前缀
+        const prefix = /^(\d{3})-[^/]*$/.exec(oldName)
+        const name = prefix && !/^\d{3}-/.test(rawName) ? `${prefix[1]}-${rawName}` : rawName
+        const parentRel = path.dirname(rel).replace(/\\/g, '/')
+        const dest = path.join(root, parentRel === '.' ? '' : parentRel, name)
+        if (existsSync(dest) && dest !== src) {
+          sendJson(res, 409, { ok: false, error: '同名已存在' })
+          return
+        }
+        await rename(src, dest)
+        sendJson(res, 200, { ok: true, rel: path.relative(root, dest).replace(/\\/g, '/') })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/teach/api/newLesson') {
+        const body = await readBody(req)
+        const parent = safeRel(body?.parent)
+        const rawName = String(body?.name ?? '').trim() || '未命名课程'
+        if (parent === null) {
+          sendJson(res, 400, { ok: false, error: '路径不对' })
+          return
+        }
+        if (/[\\/:*?"<>|]/.test(rawName)) {
+          sendJson(res, 400, { ok: false, error: '名字里不能有 \\ / : * ? " < > |' })
+          return
+        }
+        const parentAbs = path.join(root, parent)
+        let maxSeq = 0
+        try {
+          for (const entry of await listDir(parentAbs)) {
+            const hit = /^(\d{3})-/.exec(entry.name)
+            if (hit) maxSeq = Math.max(maxSeq, Number(hit[1]))
+          }
+        } catch {
+          // 目录不存在就当中 0
+        }
+        const seq = String(maxSeq + 1).padStart(3, '0')
+        const dirName = /^\d{3}-/.test(rawName) ? rawName : `${seq}-${rawName}`
+        const dirAbs = path.join(parentAbs, dirName)
+        if (existsSync(dirAbs)) {
+          sendJson(res, 409, { ok: false, error: '同名课程已存在' })
+          return
+        }
+        await mkdir(path.join(dirAbs, 'out'), { recursive: true })
+        await mkdir(path.join(dirAbs, 'shots'), { recursive: true })
+        await writeFile(
+          path.join(dirAbs, 'README.md'),
+          `# ${dirName}\n\n> 新建于 ${new Date().toLocaleString('zh-CN')}。\n\n## 目标\n\n（写这门课要解决什么问题）\n\n## 步骤\n\n1. \n`,
+          'utf8',
+        )
+        await writeFile(path.join(dirAbs, 'tools.json'), '[]\n', 'utf8')
+        const rel = parent ? `${parent}/${dirName}` : dirName
+        sendJson(res, 200, { ok: true, rel })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/teach/api/lesson/add') {
+        const body = await readBody(req)
+        const lesson = safeRel(body?.lesson)
+        const kind = String(body?.kind ?? 'doc')
+        const name = String(body?.name ?? '').trim()
+        const source = body?.source ? String(body.source) : ''
+        if (!lesson || lesson === null) {
+          sendJson(res, 400, { ok: false, error: '课程路径不对' })
+          return
+        }
+        const lessonAbs = path.join(root, lesson)
+        if (!existsSync(lessonAbs)) {
+          sendJson(res, 404, { ok: false, error: '课程不存在' })
+          return
+        }
+        const stamp = new Date().toLocaleDateString('zh-CN').replace(/\//g, '-')
+        let destDir = lessonAbs
+        if (kind === 'image') destDir = path.join(lessonAbs, 'out')
+        await mkdir(destDir, { recursive: true })
+
+        if (source) {
+          const srcAbs = path.resolve(source)
+          if (!existsSync(srcAbs)) {
+            sendJson(res, 404, { ok: false, error: '源路径不存在' })
+            return
+          }
+          const dest = await freePath(path.join(destDir, path.basename(srcAbs)))
+          const st = statSync(srcAbs)
+          if (st.isDirectory()) {
+            await cp(srcAbs, dest, { recursive: true })
+          } else {
+            await copyFile(srcAbs, dest)
+          }
+          sendJson(res, 200, { ok: true, rel: path.relative(root, dest).replace(/\\/g, '/') })
+          return
+        }
+
+        const fallback =
+          kind === 'image'
+            ? `新图片-${Date.now()}.png`
+            : kind === 'folder'
+              ? `新工程目录-${stamp}`
+              : `新教程-${stamp}.md`
+        const safeName = name || fallback
+        const dest = await freePath(path.join(destDir, safeName))
+        if (kind === 'folder') {
+          await mkdir(dest, { recursive: true })
+        } else if (kind === 'doc') {
+          await writeFile(dest, `# ${path.basename(dest, '.md')}\n\n（在这里写内容）\n`, 'utf8')
+        } else {
+          sendJson(res, 400, { ok: false, error: '加图片需要选一个源文件' })
+          return
+        }
+        sendJson(res, 200, { ok: true, rel: path.relative(root, dest).replace(/\\/g, '/') })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/teach/api/lesson/writeDoc') {
+        const body = await readBody(req)
+        const rel = safeRel(body?.path)
+        const content = String(body?.content ?? '')
+        if (!rel || rel === null) {
+          sendJson(res, 400, { ok: false, error: '路径不对' })
+          return
+        }
+        const abs = path.join(root, rel)
+        if (!existsSync(abs)) {
+          sendJson(res, 404, { ok: false, error: '文件不存在' })
+          return
+        }
+        await writeFile(abs, content, 'utf8')
+        sendJson(res, 200, { ok: true, bytes: Buffer.byteLength(content, 'utf8') })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/teach/api/lesson/remove') {
+        const body = await readBody(req)
+        const rel = safeRel(body?.path)
+        if (!rel || rel === null) {
+          sendJson(res, 400, { ok: false, error: '路径不对' })
+          return
+        }
+        const abs = path.join(root, rel)
+        if (!existsSync(abs)) {
+          sendJson(res, 404, { ok: false, error: '不存在' })
+          return
+        }
+        // 先记下里面有什么：删掉有内容的文件夹要能说清楚、也能恢复
+        const contents = []
+        let count = 0
+        const info = statSync(abs)
+        if (info.isDirectory()) {
+          const walk = (dir, depth) => {
+            let entries = []
+            try {
+              entries = readdirSync(dir, { withFileTypes: true })
+            } catch {
+              return
+            }
+            for (const entry of entries) {
+              count += 1
+              if (contents.length < 12) {
+                contents.push('  '.repeat(depth) + entry.name + (entry.isDirectory() ? '/' : ''))
+              }
+              if (entry.isDirectory() && depth < 2) walk(path.join(dir, entry.name), depth + 1)
+            }
+          }
+          walk(abs, 0)
+        } else {
+          count = 1
+          contents.push(path.basename(rel))
+        }
+        const bucket = path.join(root, TRASH_DIR, 'files')
+        await mkdir(bucket, { recursive: true })
+        const id = `${trashStamp()}-${path.basename(rel)}`
+        const target = path.join(bucket, id)
+        await rename(abs, target)
+        let index = []
+        try {
+          index = (JSON.parse(await readFile(path.join(bucket, 'index.json'), 'utf8')).items || [])
+        } catch {
+          index = []
+        }
+        index.unshift({ id, name: path.basename(rel), orig: rel, deletedAt: new Date().toISOString(), count })
+        await writeFile(path.join(bucket, 'index.json'), JSON.stringify({ items: index }, null, 2) + '\n', 'utf8')
+        sendJson(res, 200, { ok: true, id, count, contents })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/teach/api/lesson/restoreFile') {
+        const body = await readBody(req)
+        const id = String(body?.id ?? '')
+        if (!id || id.includes('/') || id.includes(String.fromCharCode(92))) {
+          sendJson(res, 400, { ok: false, error: 'id 不对' })
+          return
+        }
+        const bucket = path.join(root, TRASH_DIR, 'files')
+        let index = []
+        try {
+          index = (JSON.parse(await readFile(path.join(bucket, 'index.json'), 'utf8')).items || [])
+        } catch {
+          index = []
+        }
+        const item = index.find((entry) => entry.id === id)
+        if (!item) {
+          sendJson(res, 404, { ok: false, error: '没有这一项' })
+          return
+        }
+        const src = path.join(bucket, id)
+        if (!existsSync(src)) {
+          sendJson(res, 404, { ok: false, error: '回收文件已丢失' })
+          return
+        }
+        const destDir = path.dirname(path.join(root, item.orig))
+        await mkdir(destDir, { recursive: true })
+        const dest = await freePath(path.join(root, item.orig))
+        await rename(src, dest)
+        index = index.filter((entry) => entry.id !== id)
+        await writeFile(path.join(bucket, 'index.json'), JSON.stringify({ items: index }, null, 2) + '\n', 'utf8')
+        sendJson(res, 200, { ok: true, rel: path.relative(root, dest).replace(/\\/g, '/') })
+        return
+      }
       if (req.method === 'POST' && pathname === '/teach/api/reorder') {
         const body = await readBody(req)
         const parent = safeRel(body?.parent)
