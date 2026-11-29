@@ -12,7 +12,7 @@
  * 只碰 `D:\导师模式` 里的文件与用户自己的工具箱清单，不写 profile 配置。
  */
 import { spawn } from 'node:child_process'
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { existsSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -47,8 +47,165 @@ async function listDir(abs) {
 }
 
 /** 读一门课：out/ 里的成品 + 课程根目录里的文档。 */
-async function readLesson(root, dir, seq, title) {
-  const abs = path.join(root, dir)
+/** 递归扫课程仓库：文件夹（可嵌套）/ 课程（0XX- 开头或有 out/）。 */
+async function listTree(root, rel = '', depth = 0) {
+  const abs = rel ? path.join(root, rel) : root
+  let entries = []
+  try {
+    entries = await listDir(abs)
+  } catch {
+    return []
+  }
+  const nodes = []
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    if (entry.name.startsWith('.')) continue
+    const childRel = rel ? `${rel}/${entry.name}` : entry.name
+    const match = /^(\d{3})-(.+)$/.exec(entry.name)
+    const looksCourse = Boolean(match) || existsSync(path.join(abs, entry.name, 'out'))
+    if (looksCourse) {
+      nodes.push({
+        type: 'course',
+        rel: childRel,
+        name: entry.name,
+        lesson: await readLesson(root, childRel, match ? Number(match[1]) : 0, match ? match[2] : entry.name),
+      })
+    } else {
+      nodes.push({
+        type: 'folder',
+        rel: childRel,
+        name: entry.name,
+        children: depth < 8 ? await listTree(root, childRel, depth + 1) : [],
+      })
+    }
+  }
+  nodes.sort((a, b) =>
+    a.type === b.type ? a.name.localeCompare(b.name, 'zh', { numeric: true }) : a.type === 'folder' ? -1 : 1,
+  )
+  return nodes
+}
+
+function flattenTree(nodes, out = []) {
+  for (const node of nodes) {
+    if (node.type === 'course') out.push(node.lesson)
+    else flattenTree(node.children, out)
+  }
+  return out
+}
+
+/** 归一化用户给的相对路径；出现 .. 直接判非法（返回 null）。 */
+function safeRel(input) {
+  const cleaned = String(input ?? '')
+    .replace(/\\/g, '/')
+    .replace(/^\/+|\/+$/g, '')
+  if (!cleaned) return ''
+  const parts = []
+  for (const part of cleaned.split('/')) {
+    if (!part || part === '.') continue
+    if (part === '..') return null
+    parts.push(part)
+  }
+  return parts.join('/')
+}
+
+/* ------------------------------------------------------------- 回收站 */
+
+const TRASH_DIR = '.trash'
+
+async function readTrash(root) {
+  try {
+    const parsed = JSON.parse(await readFile(path.join(root, TRASH_DIR, 'index.json'), 'utf8'))
+    return Array.isArray(parsed?.items) ? parsed.items : []
+  } catch {
+    return []
+  }
+}
+
+async function writeTrash(root, items) {
+  const dir = path.join(root, TRASH_DIR)
+  await mkdir(dir, { recursive: true })
+  await writeFile(path.join(dir, 'index.json'), JSON.stringify({ items }, null, 2) + '\n', 'utf8')
+}
+
+function trashStamp() {
+  const now = new Date()
+  const pad = (value) => String(value).padStart(2, '0')
+  return (
+    `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
+    `-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+  )
+}
+
+/** 目标重名时自动加 (2)(3)… 后缀。 */
+async function freePath(target) {
+  if (!existsSync(target)) return target
+  const dir = path.dirname(target)
+  const ext = path.extname(target)
+  const base = path.basename(target, ext)
+  for (let i = 2; i < 100; i += 1) {
+    const candidate = path.join(dir, `${base} (${i})${ext}`)
+    if (!existsSync(candidate)) return candidate
+  }
+  return path.join(dir, `${base}-${Date.now()}${ext}`)
+}
+
+/* --------------------------------------------------------------- 搜索 */
+
+const SEARCH_MAX_BYTES = 200 * 1024
+
+/** 按标题 / 文件名 / 正文搜课程，返回命中片段（最多 40 条）。 */
+async function searchCourses(root, query) {
+  const needle = String(query ?? '').trim().toLowerCase()
+  if (!needle) return []
+  const lessons = flattenTree(await listTree(root))
+  const hits = []
+  for (const lesson of lessons) {
+    if (hits.length >= 40) break
+    if (lesson.title.toLowerCase().includes(needle) || lesson.dir.toLowerCase().includes(needle)) {
+      hits.push({ rel: lesson.dir, title: lesson.title, seq: lesson.seq, kind: 'title', file: '', snippet: lesson.dir })
+    }
+    for (const file of [...lesson.docs, ...lesson.images, ...lesson.extras]) {
+      if (hits.length >= 40) break
+      if (file.name.toLowerCase().includes(needle)) {
+        hits.push({ rel: lesson.dir, title: lesson.title, seq: lesson.seq, kind: 'file', file: file.path, snippet: file.name })
+      }
+    }
+    for (const doc of lesson.docs) {
+      if (hits.length >= 40) break
+      if (!/\.(md|txt)$/i.test(doc.name)) continue
+      let text = ''
+      try {
+        const info = await stat(path.join(root, doc.path))
+        if (info.size > SEARCH_MAX_BYTES) continue
+        text = await readFile(path.join(root, doc.path), 'utf8')
+      } catch {
+        continue
+      }
+      const lower = text.toLowerCase()
+      let from = 0
+      let count = 0
+      while (count < 3 && hits.length < 40) {
+        const idx = lower.indexOf(needle, from)
+        if (idx < 0) break
+        const start = Math.max(0, idx - 30)
+        const snippet = text.slice(start, Math.min(text.length, idx + needle.length + 50)).replace(/\s+/g, ' ')
+        hits.push({
+          rel: lesson.dir,
+          title: lesson.title,
+          seq: lesson.seq,
+          kind: 'doc',
+          file: doc.path,
+          snippet: (start > 0 ? '…' : '') + snippet.trim() + '…',
+        })
+        from = idx + needle.length
+        count += 1
+      }
+    }
+  }
+  return hits
+}
+
+async function readLesson(root, dir, seq, title) {  const abs = path.join(root, dir)
   const top = await listDir(abs)
   const folders = top.filter((e) => e.isDirectory()).map((e) => e.name).sort((a, b) => a.localeCompare(b, 'zh'))
   const docs = []
@@ -99,15 +256,9 @@ async function readLesson(root, dir, seq, title) {
 }
 
 async function buildCatalog(root) {
-  const entries = await listDir(root)
-  const lessons = []
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue
-    const match = /^(\d{3})-(.+)$/.exec(entry.name)
-    if (!match) continue
-    lessons.push(await readLesson(root, entry.name, Number(match[1]), match[2]))
-  }
-  lessons.sort((a, b) => a.seq - b.seq)
+  const tree = await listTree(root)
+  const lessons = flattenTree(tree)
+  lessons.sort((a, b) => a.seq - b.seq || a.name.localeCompare(b.name, 'zh', { numeric: true }))
 
   let index = ''
   try {
@@ -115,7 +266,7 @@ async function buildCatalog(root) {
   } catch {
     index = ''
   }
-  return { root, generatedAt: new Date().toISOString(), lessons, index }
+  return { root, generatedAt: new Date().toISOString(), tree, lessons, trash: await readTrash(root), index }
 }
 
 /** webServer 必须写进 inject，插件才能拿到这个服务（否则 apply 里根本看不到它）。 */
@@ -447,6 +598,136 @@ export function apply(ctx, config = {}) {
 
       if (req.method === 'GET' && (pathname === '/teach/api/lessons' || pathname === '/teach/api/catalog')) {
         sendJson(res, 200, await buildCatalog(root))
+        return
+      }
+
+      if (req.method === 'GET' && pathname === '/teach/api/search') {
+        const q = url.searchParams.get('q') ?? ''
+        sendJson(res, 200, { ok: true, query: q, hits: await searchCourses(root, q) })
+        return
+      }
+
+      /* ------------------------------------------------ 文件夹 / 移动 / 回收站 */
+
+      if (req.method === 'POST' && pathname === '/teach/api/folder') {
+        const body = await readBody(req)
+        const parent = safeRel(body?.parent)
+        const name = String(body?.name ?? '').trim()
+        if (parent === null) {
+          sendJson(res, 400, { ok: false, error: '路径非法' })
+          return
+        }
+        if (!name) {
+          sendJson(res, 400, { ok: false, error: '文件夹名不能为空' })
+          return
+        }
+        if (/[\\/:*?"<>|]/.test(name) || name === '.' || name === '..') {
+          sendJson(res, 400, { ok: false, error: '名字里不能有 \\ / : * ? " < > |' })
+          return
+        }
+        const target = path.join(root, parent, name)
+        if (existsSync(target)) {
+          sendJson(res, 409, { ok: false, error: '同名文件夹已存在' })
+          return
+        }
+        await mkdir(target, { recursive: true })
+        sendJson(res, 200, { ok: true, rel: parent ? `${parent}/${name}` : name })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/teach/api/move') {
+        const body = await readBody(req)
+        const from = safeRel(body?.from)
+        const to = safeRel(body?.to)
+        if (!from || from === null || to === null) {
+          sendJson(res, 400, { ok: false, error: '路径非法' })
+          return
+        }
+        const src = path.join(root, from)
+        if (!existsSync(src)) {
+          sendJson(res, 404, { ok: false, error: '要移动的课程不存在' })
+          return
+        }
+        if (to === from || to.startsWith(from + '/')) {
+          sendJson(res, 400, { ok: false, error: '不能移动到自己的子目录里' })
+          return
+        }
+        const destDir = path.join(root, to)
+        await mkdir(destDir, { recursive: true })
+        const dest = await freePath(path.join(destDir, path.basename(from)))
+        await rename(src, dest)
+        sendJson(res, 200, { ok: true, rel: path.relative(root, dest).replace(/\\/g, '/') })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/teach/api/trash') {
+        const body = await readBody(req)
+        const rel = safeRel(body?.path)
+        if (!rel || rel === null) {
+          sendJson(res, 400, { ok: false, error: '路径非法' })
+          return
+        }
+        const src = path.join(root, rel)
+        if (!existsSync(src)) {
+          sendJson(res, 404, { ok: false, error: '课程不存在' })
+          return
+        }
+        const items = await readTrash(root)
+        const baseName = path.basename(rel)
+        const id = `${trashStamp()}-${baseName}`
+        const bucket = path.join(root, TRASH_DIR)
+        await mkdir(bucket, { recursive: true })
+        await rename(src, path.join(bucket, id))
+        items.unshift({ id, name: baseName, orig: rel, deletedAt: new Date().toISOString() })
+        await writeTrash(root, items)
+        sendJson(res, 200, { ok: true, id })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/teach/api/restore') {
+        const body = await readBody(req)
+        const id = String(body?.id ?? '')
+        const items = await readTrash(root)
+        const item = items.find((entry) => entry.id === id)
+        if (!item) {
+          sendJson(res, 404, { ok: false, error: '回收站里没有这一项' })
+          return
+        }
+        const src = path.join(root, TRASH_DIR, id)
+        if (!existsSync(src)) {
+          sendJson(res, 404, { ok: false, error: '回收站文件已丢失' })
+          return
+        }
+        const destDir = path.dirname(path.join(root, item.orig))
+        await mkdir(destDir, { recursive: true })
+        const dest = await freePath(path.join(root, item.orig))
+        await rename(src, dest)
+        await writeTrash(
+          root,
+          items.filter((entry) => entry.id !== id),
+        )
+        sendJson(res, 200, { ok: true, rel: path.relative(root, dest).replace(/\\/g, '/') })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/teach/api/purge') {
+        const body = await readBody(req)
+        const id = String(body?.id ?? '')
+        if (!id || id.includes('/') || id.includes('\\')) {
+          sendJson(res, 400, { ok: false, error: 'id 非法' })
+          return
+        }
+        const items = await readTrash(root)
+        if (!items.some((entry) => entry.id === id)) {
+          sendJson(res, 404, { ok: false, error: '回收站里没有这一项' })
+          return
+        }
+        await rm(path.join(root, TRASH_DIR, id), { recursive: true, force: true })
+        await writeTrash(
+          root,
+          items.filter((entry) => entry.id !== id),
+        )
+        sendJson(res, 200, { ok: true })
         return
       }
 

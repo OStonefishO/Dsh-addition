@@ -85,6 +85,26 @@ window.__ModuleLoader__.load({
         noteEdit: '写描述（用途 / 怎么调用）',
         notePlaceholder: '例如：ffmpeg —— 命令行抽帧：ffmpeg -i in.mp4 -vf fps=1 out/%03d.png；裁剪：-ss 10 -t 5',
         noteEmpty: '还没写描述，点 ✎ 补上，导师会照它调用',
+        newFolder: '新建文件夹',
+        newSubfolder: '在这里建子文件夹',
+        moveTo: '移动到…',
+        deleteItem: '删除（进回收站）',
+        trash: '回收站',
+        restore: '恢复',
+        purge: '永久删除',
+        backToCourses: '返回课程',
+        items: '项',
+        trashEmpty: '回收站是空的',
+        noCourse: '还没有课程',
+        searchPlaceholder: '搜索课程 / 文件 / 内容',
+        searchEmpty: '没有匹配的内容',
+        folderTitle: '新建文件夹',
+        folderPlaceholder: '文件夹名，例如 引擎教程',
+        create: '创建',
+        moveTitle: '移动课程',
+        moveRoot: '根目录',
+        deleteTitle: '删除到回收站',
+        deleteBody: '会移进回收站，之后可以在「回收站」里恢复或永久删除。',
         add: '添加',
         save: '保存',
         saved: '已保存',
@@ -162,6 +182,26 @@ window.__ModuleLoader__.load({
         noteEdit: 'Describe it (purpose / how to call)',
         notePlaceholder: 'e.g. ffmpeg — extract frames: ffmpeg -i in.mp4 -vf fps=1 out/%03d.png; trim: -ss 10 -t 5',
         noteEmpty: 'No description yet — click ✎; the mentor follows it when calling',
+        newFolder: 'New folder',
+        newSubfolder: 'New subfolder here',
+        moveTo: 'Move to…',
+        deleteItem: 'Delete (to trash)',
+        trash: 'Trash',
+        restore: 'Restore',
+        purge: 'Delete forever',
+        backToCourses: 'Back',
+        items: 'items',
+        trashEmpty: 'Trash is empty',
+        noCourse: 'No courses yet',
+        searchPlaceholder: 'Search courses / files / text',
+        searchEmpty: 'No matches',
+        folderTitle: 'New folder',
+        folderPlaceholder: 'Folder name, e.g. engine-notes',
+        create: 'Create',
+        moveTitle: 'Move course',
+        moveRoot: 'Root',
+        deleteTitle: 'Move to trash',
+        deleteBody: 'It goes to the trash — you can restore it or delete it forever from there.',
         add: 'Add',
         save: 'Save',
         saved: 'Saved',
@@ -365,6 +405,105 @@ window.__ModuleLoader__.load({
         font: 'inherit',
       }),
       rowSeq: { fontSize: 11, color: C.dim, fontVariantNumeric: 'tabular-nums' },
+      treeRow: (active) => ({
+        display: 'flex',
+        alignItems: 'center',
+        gap: 3,
+        padding: '4px 6px',
+        borderRadius: 8,
+        background: active ? C.layer2 : 'transparent',
+        border: '1px solid ' + (active ? C.brand : 'transparent'),
+        color: C.text,
+        font: 'inherit',
+      }),
+      treeCaret: {
+        flex: '0 0 14px',
+        width: 14,
+        textAlign: 'center',
+        fontSize: 10,
+        color: C.dim,
+        cursor: 'pointer',
+        userSelect: 'none',
+      },
+      treeName: {
+        flex: 1,
+        minWidth: 0,
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+        fontSize: 12.5,
+        cursor: 'pointer',
+      },
+      treeMeta: { marginLeft: 6, fontSize: 10, color: C.dim, fontVariantNumeric: 'tabular-nums' },
+      treeBtn: {
+        flex: '0 0 auto',
+        width: 20,
+        height: 20,
+        padding: 0,
+        fontSize: 11,
+        lineHeight: '1',
+        borderRadius: 6,
+        border: '1px solid transparent',
+        background: 'transparent',
+        color: C.dim,
+        cursor: 'pointer',
+        font: 'inherit',
+      },
+      searchIcon: { position: 'absolute', left: 9, top: 7, fontSize: 11, opacity: 0.6, pointerEvents: 'none' },
+      searchInput: {
+        width: '100%',
+        height: 28,
+        padding: '0 24px 0 26px',
+        fontSize: 12,
+        borderRadius: 8,
+        border: '1px solid ' + C.line2,
+        background: C.layer1,
+        color: C.text,
+        outline: 'none',
+        font: 'inherit',
+        boxSizing: 'border-box',
+      },
+      searchClear: {
+        position: 'absolute',
+        right: 6,
+        top: 5,
+        width: 18,
+        height: 18,
+        padding: 0,
+        fontSize: 12,
+        lineHeight: '1',
+        borderRadius: 5,
+        border: 0,
+        background: 'transparent',
+        color: C.dim,
+        cursor: 'pointer',
+        font: 'inherit',
+      },
+      searchPop: {
+        position: 'absolute',
+        top: 34,
+        right: 0,
+        width: 360,
+        maxHeight: 320,
+        overflowY: 'auto',
+        background: C.layer1,
+        border: '1px solid ' + C.line2,
+        borderRadius: 10,
+        boxShadow: '0 18px 44px rgba(0,0,0,0.45)',
+        zIndex: 40,
+        padding: 6,
+      },
+      searchRow: {
+        display: 'block',
+        width: '100%',
+        textAlign: 'left',
+        padding: '7px 9px',
+        borderRadius: 7,
+        border: 0,
+        background: 'transparent',
+        cursor: 'pointer',
+        font: 'inherit',
+      },
       rowTitle: { fontSize: 13, lineHeight: '19px', marginTop: 2, wordBreak: 'break-word' },
       rowMeta: { fontSize: 11, color: C.dim, marginTop: 4, display: 'flex', gap: 8 },
       main: { flex: 1, minWidth: 0, overflowY: 'auto', padding: '18px 24px 64px' },
@@ -1012,6 +1151,32 @@ window.__ModuleLoader__.load({
       const [pathDraft, setPathDraft] = React.useState('')
       const [pathInfo, setPathInfo] = React.useState(null)
       const [pathSaved, setPathSaved] = React.useState(false)
+      // 文件夹 / 移动 / 回收站 / 搜索
+      const [trashView, setTrashView] = React.useState(false)
+      const [expanded, setExpanded] = React.useState({})
+      const [folderFor, setFolderFor] = React.useState(null)
+      const [folderName, setFolderName] = React.useState('')
+      const [moveFor, setMoveFor] = React.useState(null)
+      const [moveTo, setMoveTo] = React.useState('')
+      const [deleteFor, setDeleteFor] = React.useState(null)
+      const [opError, setOpError] = React.useState('')
+      const [query, setQuery] = React.useState('')
+      const [hits, setHits] = React.useState(null)
+
+      // 「移动到…」的候选：所有文件夹（含子文件夹）
+      const folderOptions = React.useMemo(() => {
+        const out = []
+        const walk = (nodes) => {
+          for (const node of nodes || []) {
+            if (node.type === 'folder') {
+              out.push(node.rel)
+              walk(node.children)
+            }
+          }
+        }
+        walk((catalog && catalog.tree) || [])
+        return out
+      }, [catalog])
       const stageRef = React.useRef(null)
       const dragRef = React.useRef(null)
 
@@ -1038,6 +1203,75 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         void load()
       }, [])
+
+      /** 统一的写操作：POST → 重新拉目录 → 返回结果（失败写进 opError）。 */
+      async function op(pathname, body) {
+        setOpError('')
+        try {
+          const res = await fetch('/teach/api/' + pathname, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body || {}),
+          })
+          const json = await res.json().catch(() => ({}))
+          if (!res.ok) throw new Error(json.error || 'HTTP ' + res.status)
+          await load()
+          return json
+        } catch (err) {
+          setOpError(String((err && err.message) || err))
+          return null
+        }
+      }
+
+      async function createFolder(parent, name) {
+        const out = await op('folder', { parent, name })
+        if (out) {
+          setFolderFor(null)
+          setFolderName('')
+          if (parent) setExpanded((prev) => ({ ...prev, [parent]: true }))
+        }
+      }
+
+      async function moveCourse(from, to) {
+        const out = await op('move', { from, to })
+        if (out) {
+          setMoveFor(null)
+          setMoveTo('')
+          if (to) setExpanded((prev) => ({ ...prev, [to]: true }))
+        }
+      }
+
+      async function trashCourse(rel) {
+        const out = await op('trash', { path: rel })
+        if (out) setDeleteFor(null)
+      }
+
+      async function restoreItem(id) {
+        await op('restore', { id })
+      }
+
+      async function purgeItem(id) {
+        await op('purge', { id })
+      }
+
+      React.useEffect(() => {
+        const text = query.trim()
+        if (!text) {
+          setHits(null)
+          return undefined
+        }
+        const timer = setTimeout(async () => {
+          try {
+            const res = await fetch('/teach/api/search?q=' + encodeURIComponent(text), { cache: 'no-store' })
+            if (!res.ok) throw new Error('HTTP ' + res.status)
+            const json = await res.json()
+            setHits(Array.isArray(json.hits) ? json.hits : [])
+          } catch {
+            setHits([])
+          }
+        }, 240)
+        return () => clearTimeout(timer)
+      }, [query])
 
       async function loadToolbox() {
         try {
@@ -1360,12 +1594,95 @@ window.__ModuleLoader__.load({
           ),
         )
       } else {
+        const tree = (catalog && catalog.tree) || []
+        const trashItems = (catalog && catalog.trash) || []
+
+        function nodeRow(node, depth) {
+          const isFolder = node.type === 'folder'
+          const open = Boolean(expanded[node.rel])
+          const active = !isFolder && node.rel === selected
+          return h(
+            React.Fragment,
+            { key: node.rel },
+            h(
+              'div',
+              { style: { ...S.treeRow(active), paddingLeft: 6 + depth * 14 } },
+              h(
+                'span',
+                {
+                  style: { ...S.treeCaret, opacity: isFolder ? 1 : 0.25 },
+                  onClick: () => isFolder && setExpanded((prev) => ({ ...prev, [node.rel]: !open })),
+                },
+                isFolder ? (open ? '▾' : '▸') : '·',
+              ),
+              h(
+                'span',
+                {
+                  style: S.treeName,
+                  title: node.rel,
+                  onClick: () => {
+                    if (isFolder) {
+                      setExpanded((prev) => ({ ...prev, [node.rel]: !open }))
+                      return
+                    }
+                    setTrashView(false)
+                    setSelected(node.rel)
+                    const found = lessons.find((item) => item.id === node.rel)
+                    if (found && tab === 'doc' && !found.docs.length) setTab('images')
+                  },
+                },
+                isFolder ? node.name : node.lesson ? node.lesson.title : node.name,
+                isFolder ? null : h('span', { style: S.treeMeta }, (node.lesson?.docs?.length || 0) + '/' + (node.lesson?.images?.length || 0)),
+              ),
+              isFolder
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      style: S.treeBtn,
+                      title: t.newSubfolder,
+                      onClick: () => {
+                        setFolderFor({ parent: node.rel })
+                        setFolderName('')
+                      },
+                    },
+                    '＋',
+                  )
+                : h(
+                    'button',
+                    {
+                      type: 'button',
+                      style: S.treeBtn,
+                      title: t.moveTo,
+                      onClick: () => {
+                        setMoveFor(node.rel)
+                        setMoveTo('')
+                      },
+                    },
+                    '↦',
+                  ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  style: S.treeBtn,
+                  title: t.deleteItem,
+                  onClick: () =>
+                    setDeleteFor({ rel: node.rel, name: isFolder ? node.name : node.lesson?.title || node.name, folder: isFolder }),
+                },
+                '🗑',
+              ),
+            ),
+            isFolder && open ? node.children.map((child) => nodeRow(child, depth + 1)) : null,
+          )
+        }
+
         const aside = h(
           'div',
           { style: S.aside },
           h(
             'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px 10px' } },
+            { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px 8px' } },
             h('div', { style: { ...S.asideHead, padding: 0, flex: 1, minWidth: 0 } }, t.root + ' · ' + lessons.length + ' ' + t.lessons),
             h('span', { style: { fontSize: 10.5, color: C.dim, whiteSpace: 'nowrap' } }, t.modeLabel),
             h(
@@ -1380,35 +1697,135 @@ window.__ModuleLoader__.load({
               h('span', { style: S.toolSwitchKnob(modeOn) }),
             ),
           ),
-          lessons
-            .slice()
-            .reverse()
-            .map((item) =>
-              h(
-                'button',
-                {
-                  key: item.id,
-                  type: 'button',
-                  style: S.row(item.id === selected),
-                  onClick: () => {
-                    setSelected(item.id)
-                    if (tab === 'doc' && !item.docs.length) setTab('images')
-                  },
+          h(
+            'div',
+            { style: { display: 'flex', gap: 6, padding: '0 8px 8px' } },
+            h(
+              'button',
+              {
+                type: 'button',
+                style: { ...S.btnSm, flex: 1 },
+                onClick: () => {
+                  setFolderFor({ parent: '' })
+                  setFolderName('')
                 },
-                h('div', { style: S.rowSeq }, String(item.seq).padStart(3, '0')),
-                h('div', { style: S.rowTitle }, item.title),
-                h(
-                  'div',
-                  { style: S.rowMeta },
-                  h('span', null, (item.docs.length || 0) + ' ' + t.docs),
-                  h('span', null, (item.images.length || 0) + ' ' + t.images),
-                ),
-              ),
+              },
+              '＋ ' + t.newFolder,
             ),
+            h(
+              'button',
+              {
+                type: 'button',
+                style: { ...S.btnSm, flex: 1, borderColor: trashView ? C.brand : C.line2, color: trashView ? C.brand : C.text },
+                onClick: () => setTrashView((value) => !value),
+              },
+              t.trash + ' (' + trashItems.length + ')',
+            ),
+          ),
+          opError ? h('div', { style: { ...S.errBox, margin: '0 8px 8px', fontSize: 11 } }, opError) : null,
+          tree.length ? tree.map((node) => nodeRow(node, 0)) : h('div', { style: { ...S.toolWhat, padding: '2px 10px' } }, t.noCourse),
+        )
+        let content = null
+
+        const searchBox = h(
+          'div',
+          { style: { position: 'relative', width: 232, marginLeft: 'auto' } },
+          h('span', { style: S.searchIcon }, '🔍'),
+          h('input', {
+            value: query,
+            placeholder: t.searchPlaceholder,
+            style: S.searchInput,
+            onChange: (event) => setQuery(event.target.value),
+            onKeyDown: (event) => {
+              if (event.key === 'Escape') setQuery('')
+            },
+          }),
+          query ? h('button', { type: 'button', style: S.searchClear, onClick: () => setQuery('') }, '×') : null,
+          hits
+            ? h(
+                'div',
+                { style: S.searchPop },
+                hits.length
+                  ? hits.map((hit, index) =>
+                      h(
+                        'button',
+                        {
+                          key: hit.rel + '|' + hit.file + '|' + index,
+                          type: 'button',
+                          style: S.searchRow,
+                          onClick: () => {
+                            setTrashView(false)
+                            setSelected(hit.rel)
+                            setTab(/\.(png|jpe?g|gif|webp)$/i.test(hit.file || '') ? 'images' : 'doc')
+                            setQuery('')
+                          },
+                        },
+                        h('div', { style: { fontSize: 12.5, fontWeight: 550, color: C.text } }, hit.title),
+                        h(
+                          'div',
+                          { style: { ...S.toolWhat, marginTop: 2, whiteSpace: 'normal' } },
+                          hit.kind === 'doc' ? hit.snippet : hit.file || hit.snippet,
+                        ),
+                      ),
+                    )
+                  : h('div', { style: { ...S.toolWhat, padding: 10 } }, t.searchEmpty),
+              )
+            : null,
         )
 
-        let content = null
-        if (lesson) {
+        const trashPane = h(
+          'div',
+          { style: { padding: '18px 22px' } },
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 } },
+            h('h2', { style: { ...S.lessonTitle, fontSize: 18, margin: 0 } }, t.trash),
+            h('span', { style: { ...S.toolWhat, marginTop: 0 } }, trashItems.length + ' ' + t.items),
+            h('div', { style: { flex: 1 } }),
+            h('button', { type: 'button', style: S.btnSm, onClick: () => setTrashView(false) }, t.backToCourses),
+          ),
+          trashItems.length
+            ? h(
+                'div',
+                { style: { border: '1px solid ' + C.line, borderRadius: 10, overflow: 'hidden' } },
+                trashItems.map((item, index) =>
+                  h(
+                    'div',
+                    {
+                      key: item.id,
+                      style: {
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 12,
+                        padding: '10px 12px',
+                        borderTop: index ? '1px solid ' + C.line : 'none',
+                      },
+                    },
+                    h(
+                      'div',
+                      { style: { flex: 1, minWidth: 0 } },
+                      h('div', { style: { fontSize: 13, fontWeight: 550 } }, item.name),
+                      h(
+                        'div',
+                        { style: { ...S.toolWhat, marginTop: 2, wordBreak: 'break-all' } },
+                        item.orig + ' · ' + new Date(item.deletedAt).toLocaleString(),
+                      ),
+                    ),
+                    h('button', { type: 'button', style: S.btnSm, onClick: () => void restoreItem(item.id) }, t.restore),
+                    h(
+                      'button',
+                      { type: 'button', style: { ...S.btnSm, borderColor: C.warn, color: C.warn }, onClick: () => void purgeItem(item.id) },
+                      t.purge,
+                    ),
+                  ),
+                ),
+              )
+            : h('div', { style: { ...S.toolWhat, padding: '20px 4px' } }, t.trashEmpty),
+        )
+
+        if (trashView) {
+          content = trashPane
+        } else if (lesson) {
           const head = h(
             'div',
             null,
@@ -1427,7 +1844,7 @@ window.__ModuleLoader__.load({
             ),
             h(
               'div',
-              { style: S.tabs },
+              { style: { ...S.tabs, alignItems: 'center' } },
               tabs.map((item) =>
                 h(
                   'button',
@@ -1435,6 +1852,7 @@ window.__ModuleLoader__.load({
                   item.label,
                 ),
               ),
+              searchBox,
             ),
           )
 
@@ -1711,10 +2129,10 @@ window.__ModuleLoader__.load({
       const installModal = pending
         ? h(
             'div',
-            { style: S.modalWrap, onClick: () => setPending(null) },
+            { style: S.modalWrap, onMouseDown: () => setPending(null) },
             h(
               'div',
-              { style: S.modal, onClick: (event) => event.stopPropagation() },
+              { style: S.modal, onClick: (event) => event.stopPropagation(), onMouseDown: (event) => event.stopPropagation() },
               h('div', { style: S.modalTitle }, pending.name + ' · ' + t.missing),
               h('div', { style: { ...S.modalBody, whiteSpace: 'pre-wrap' } }, (pending.install || pending.what) + '\n\n' + t.toolboxHint),
               h(
@@ -1730,10 +2148,10 @@ window.__ModuleLoader__.load({
       const rawModal = rawView
         ? h(
             'div',
-            { style: S.modalWrap, onClick: () => setRawView(null) },
+            { style: S.modalWrap, onMouseDown: () => setRawView(null) },
             h(
               'div',
-              { style: { ...S.modal, width: 760 }, onClick: (event) => event.stopPropagation() },
+              { style: { ...S.modal, width: 760 }, onClick: (event) => event.stopPropagation(), onMouseDown: (event) => event.stopPropagation() },
               h(
                 'div',
                 { style: S.toolsHead },
@@ -1791,7 +2209,7 @@ window.__ModuleLoader__.load({
             { style: S.overlay, onClick: () => setViewerIndex(-1) },
             h(
               'div',
-              { style: S.viewerBar, onClick: (event) => event.stopPropagation() },
+              { style: S.viewerBar, onClick: (event) => event.stopPropagation(), onMouseDown: (event) => event.stopPropagation() },
               h(
                 'button',
                 { type: 'button', style: S.viewerBtn, title: t.zoomOut, onClick: () => setZoom((z) => Math.max(0.4, z / 1.25)) },
@@ -1832,7 +2250,7 @@ window.__ModuleLoader__.load({
               {
                 ref: stageRef,
                 style: S.stage,
-                onClick: (event) => event.stopPropagation(),
+                onClick: (event) => event.stopPropagation(), onMouseDown: (event) => event.stopPropagation(),
                 onPointerDown: onStageDown,
                 onPointerMove: onStageMove,
                 onPointerUp: onStageUp,
@@ -1851,7 +2269,7 @@ window.__ModuleLoader__.load({
             ),
             h(
               'div',
-              { style: S.viewerCap, onClick: (event) => event.stopPropagation() },
+              { style: S.viewerCap, onClick: (event) => event.stopPropagation(), onMouseDown: (event) => event.stopPropagation() },
               h('span', null, viewing.name),
               h('span', { style: S.chip }, viewing.from),
               h('span', null, t.viewerHint),
@@ -1859,7 +2277,108 @@ window.__ModuleLoader__.load({
           )
         : null
 
-      return h('div', { style: S.root }, header, body, toolsCard, toolboxCard, settingsCard, viewer, installModal, rawModal)
+      const folderModal = folderFor
+        ? h(
+            'div',
+            { style: S.modalWrap, onMouseDown: () => setFolderFor(null) },
+            h(
+              'div',
+              { style: S.modal, onClick: (event) => event.stopPropagation(), onMouseDown: (event) => event.stopPropagation() },
+              h('div', { style: S.modalTitle }, t.folderTitle + (folderFor.parent ? ' · ' + folderFor.parent : '')),
+              h('input', {
+                value: folderName,
+                placeholder: t.folderPlaceholder,
+                style: { ...S.input, width: '100%', marginBottom: 12 },
+                onChange: (event) => setFolderName(event.target.value),
+                onKeyDown: (event) => {
+                  if (event.key === 'Enter') void createFolder(folderFor.parent, folderName)
+                },
+              }),
+              opError ? h('div', { style: { ...S.errBox, marginBottom: 10 } }, opError) : null,
+              h(
+                'div',
+                { style: S.modalActions },
+                h('button', { type: 'button', style: S.btn, onClick: () => setFolderFor(null) }, t.cancel),
+                h('button', { type: 'button', style: S.primaryBtn, onClick: () => void createFolder(folderFor.parent, folderName) }, t.create),
+              ),
+            ),
+          )
+        : null
+
+      const moveModal = moveFor
+        ? h(
+            'div',
+            { style: S.modalWrap, onMouseDown: () => setMoveFor(null) },
+            h(
+              'div',
+              { style: S.modal, onClick: (event) => event.stopPropagation(), onMouseDown: (event) => event.stopPropagation() },
+              h('div', { style: S.modalTitle }, t.moveTitle + ' · ' + moveFor),
+              h(
+                'select',
+                {
+                  value: moveTo,
+                  style: { ...S.input, width: '100%', marginBottom: 12, cursor: 'pointer' },
+                  onChange: (event) => setMoveTo(event.target.value),
+                },
+                h('option', { value: '' }, '— ' + t.moveRoot + ' —'),
+                folderOptions
+                  .filter((rel) => rel !== moveFor && !rel.startsWith(moveFor + '/'))
+                  .map((rel) => h('option', { key: rel, value: rel }, rel)),
+              ),
+              opError ? h('div', { style: { ...S.errBox, marginBottom: 10 } }, opError) : null,
+              h(
+                'div',
+                { style: S.modalActions },
+                h('button', { type: 'button', style: S.btn, onClick: () => setMoveFor(null) }, t.cancel),
+                h('button', { type: 'button', style: S.primaryBtn, onClick: () => void moveCourse(moveFor, moveTo) }, t.moveTo),
+              ),
+            ),
+          )
+        : null
+
+      const deleteModal = deleteFor
+        ? h(
+            'div',
+            { style: S.modalWrap, onMouseDown: () => setDeleteFor(null) },
+            h(
+              'div',
+              { style: S.modal, onClick: (event) => event.stopPropagation(), onMouseDown: (event) => event.stopPropagation() },
+              h('div', { style: S.modalTitle }, t.deleteTitle + ' · ' + deleteFor.name),
+              h('div', { style: { ...S.modalBody, whiteSpace: 'pre-wrap' } }, t.deleteBody + '\n' + deleteFor.rel),
+              opError ? h('div', { style: { ...S.errBox, marginBottom: 10 } }, opError) : null,
+              h(
+                'div',
+                { style: S.modalActions },
+                h('button', { type: 'button', style: S.btn, onClick: () => setDeleteFor(null) }, t.cancel),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    style: { ...S.primaryBtn, background: C.err, borderColor: C.err },
+                    onClick: () => void trashCourse(deleteFor.rel),
+                  },
+                  t.deleteItem,
+                ),
+              ),
+            ),
+          )
+        : null
+
+      return h(
+        'div',
+        { style: S.root },
+        header,
+        body,
+        toolsCard,
+        toolboxCard,
+        settingsCard,
+        folderModal,
+        moveModal,
+        deleteModal,
+        viewer,
+        installModal,
+        rawModal,
+      )
     }
 
     /* ------------------------------------------------------------- 注册 */
