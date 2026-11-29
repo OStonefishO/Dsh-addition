@@ -621,7 +621,42 @@ window.__ModuleLoader__.load({
       md: { fontSize: 13.5, lineHeight: '1.75', maxWidth: 980 },
       mdH: { fontWeight: 650, margin: '22px 0 10px', lineHeight: '1.35' },
       mdP: { margin: '10px 0' },
-      mdFig: {
+      cardBox: {
+        margin: '16px 0',
+        border: '1px solid ' + C.line2,
+        borderRadius: 10,
+        overflow: 'hidden',
+        background: 'rgba(255,255,255,0.015)',
+      },
+      cardHead: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '7px 12px',
+        borderBottom: '1px solid ' + C.line2,
+        background: 'rgba(58,160,255,0.08)',
+      },
+      cardTag: {
+        flex: '0 0 auto',
+        padding: '0 7px',
+        height: 18,
+        lineHeight: '18px',
+        borderRadius: 999,
+        background: 'rgba(58,160,255,0.18)',
+        color: C.brand,
+        fontSize: 10.5,
+      },
+      cardWhat: {
+        flex: 1,
+        minWidth: 0,
+        fontSize: 12,
+        fontWeight: 600,
+        color: C.text,
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+      },
+      cardMeta: { flex: '0 0 auto', fontSize: 10.5, color: C.dim, whiteSpace: 'nowrap' },      mdFig: {
         display: 'inline-block',
         padding: '0 7px',
         height: 20,
@@ -1352,12 +1387,21 @@ function renderInline(text, base, images) {
     }
     const TABLE_SEP = /^\s*\|?[\s:|-]+\|[\s:|-]*$/
 
-    function renderMarkdown(text, base, images) {
+    function renderMarkdown(text, base, images, docName) {
       const lines = String(text ?? '')
         .replace(/\r\n/g, '\n')
         .split('\n')
       const blocks = []
       let i = 0
+      let lastHeading = ''
+      let docTitle = ''
+      for (const probe of lines) {
+        const hitHeading = /^#{1,6}\s+(.*)$/.exec(probe)
+        if (hitHeading) {
+          docTitle = String(hitHeading[1] || '').replace(/[\u0060*_]/g, '').trim()
+          break
+        }
+      }
       const parseRow = (line) =>
         line
           .trim()
@@ -1373,9 +1417,20 @@ function renderInline(text, base, images) {
         if (/^\s*```card\s*$/.test(line)) {
           i += 1
           let caption = ''
-          if (i < lines.length && /^\s*#\s+/.test(lines[i])) {
-            caption = lines[i].replace(/^\s*#\s+/, '')
-            i += 1
+          let purpose = ''
+          // 功能行与 # 小标题谁先谁后都认
+          for (let guard = 0; guard < 2; guard += 1) {
+            if (i < lines.length && !purpose && /^\s*(>|功能[:：])/.test(lines[i])) {
+              purpose = lines[i].replace(/^\s*(>\s*|功能[:：]\s*)/, '').trim()
+              i += 1
+              continue
+            }
+            if (i < lines.length && !caption && /^\s*#\s+/.test(lines[i])) {
+              caption = lines[i].replace(/^\s*#\s+/, '')
+              i += 1
+              continue
+            }
+            break
           }
           const cardRows = []
           while (i < lines.length && !/^\s*```/.test(lines[i])) {
@@ -1395,8 +1450,15 @@ function renderInline(text, base, images) {
           blocks.push(
             h(
               'div',
-              { key: 'card' + blocks.length, style: { margin: '14px 0' } },
-              caption ? h('div', { style: { ...S.mdH, fontSize: 15, marginBottom: 8 } }, caption) : null,
+              { key: 'card' + blocks.length, style: S.cardBox },
+              h(
+                'div',
+                { style: S.cardHead },
+                h('span', { style: S.cardTag }, '代码卡'),
+                h('span', { style: S.cardWhat }, purpose || caption || lastHeading || docTitle || docName || '这段代码的作用'),
+                caption && purpose ? h('span', { style: S.cardMeta }, caption) : null,
+                h('span', { style: S.cardMeta }, cardRows.length + ' 行'),
+              ),
               h(
                 'div',
                 { style: S.tableWrap },
@@ -1453,29 +1515,48 @@ function renderInline(text, base, images) {
             rows.push(parseRow(lines[i]))
             i += 1
           }
-          blocks.push(
+          // 长得像代码卡的表（含「编号 / 代码」列）→ 顶部标一张「功能」条
+          const looksCard = head.some((cell) => /编号|No\.?/i.test(cell)) && head.some((cell) => /代码|code/i.test(cell))
+          const table = h(
+            'div',
+            { key: 'tw' + blocks.length, style: S.tableWrap },
             h(
-              'div',
-              { key: 'tw' + blocks.length, style: S.tableWrap },
+              'table',
+              { style: S.table },
+              h('thead', null, h('tr', null, head.map((cell, ci) => h('th', { key: ci, style: S.th }, renderInline(cell, base, images))))),
               h(
-                'table',
-                { style: S.table },
-                h('thead', null, h('tr', null, head.map((cell, ci) => h('th', { key: ci, style: S.th }, renderInline(cell, base, images))))),
-                h(
-                  'tbody',
-                  null,
-                  rows.map((row, ri) =>
-                    h('tr', { key: ri }, row.map((cell, ci) => h('td', { key: ci, style: S.td }, renderInline(cell, base, images)))),
-                  ),
+                'tbody',
+                null,
+                rows.map((row, ri) =>
+                  h('tr', { key: ri }, row.map((cell, ci) => h('td', { key: ci, style: S.td }, renderInline(cell, base, images)))),
                 ),
               ),
             ),
+          )
+          blocks.push(
+            looksCard
+              ? h(
+                  'div',
+                  { key: 'cardwrap' + blocks.length, style: S.cardBox },
+                  h(
+                    'div',
+                    { style: S.cardHead },
+                    h('span', { style: S.cardTag }, '代码卡'),
+                    h('span', { style: S.cardWhat }, lastHeading || docTitle || docName || '这段代码的作用'),
+                    h('span', { style: S.cardMeta }, rows.length + ' 行'),
+                  ),
+                  table,
+                )
+              : table,
           )
           continue
         }
 
         const heading = /^(#{1,6})\s+(.*)$/.exec(line)
         if (heading) {
+          lastHeading = String(heading[2] || '')
+            .replace(/[\u0060*_]/g, '')
+            .trim()
           const level = heading[1].length
           const size = [24, 19.5, 17, 15.5, 14.5, 13.5][level - 1]
           blocks.push(
@@ -3049,7 +3130,7 @@ function MentorPage(props) {
           let pane = null
           if (tab === 'doc') {
             if (doc.status === 'ready') {
-              pane = h('div', { style: S.md }, highlightTree(renderMarkdown(doc.text, lesson.dir, lesson.images), query, highlightColor))
+              pane = h('div', { style: S.md }, highlightTree(renderMarkdown(doc.text, lesson.dir, lesson.images, doc.name), query, highlightColor))
             } else if (doc.status === 'loading') {
               pane = h('div', { style: { color: C.dim, fontSize: 13 } }, t.loading)
             } else if (doc.status === 'empty') {
@@ -3860,7 +3941,7 @@ function MentorPage(props) {
                       background: C.layer1,
                     },
                   },
-                  h('div', { style: S.md }, renderMarkdown(docEditor.text, lesson ? lesson.dir : '', lesson ? lesson.images : [])),
+                  h('div', { style: S.md }, renderMarkdown(docEditor.text, lesson ? lesson.dir : '', lesson ? lesson.images : [], docEditor.name)),
                 ),
               ),
               opError ? h('div', { style: { ...S.errBox, marginTop: 10 } }, opError) : null,
