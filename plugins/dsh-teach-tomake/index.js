@@ -694,6 +694,12 @@ export function apply(ctx, config = {}) {
           sendJson(res, 400, { ok: false, error: '不能移动到自己的子目录里' })
           return
         }
+        // 已经在这个目录里了：直接返回，别走 rename（否则会被 freePath 改成 xxx (2)）
+        const currentParent = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : ''
+        if (to === currentParent) {
+          sendJson(res, 200, { ok: true, rel: from, unchanged: true })
+          return
+        }
         const destDir = path.join(root, to)
         await mkdir(destDir, { recursive: true })
         const dest = await freePath(path.join(destDir, path.basename(from)))

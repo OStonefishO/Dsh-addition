@@ -1425,6 +1425,14 @@ function renderInline(text, base) {
       }
 
       async function moveCourse(from, to) {
+        if (!from) return
+        const parent = from.split('/').slice(0, -1).join('/')
+        if ((to || '') === parent) {
+          // 已经在这一层了，不动（否则会被自动改名成 xxx (2)）
+          setMoveFor(null)
+          setMoveTo('')
+          return
+        }
         const out = await op('move', { from, to })
         if (out) {
           setMoveFor(null)
@@ -1843,6 +1851,8 @@ function renderInline(text, base) {
                   setDropRel('')
                 },
                 onDragOver: (event) => {
+                  // 只有文件夹能当投放目标：课程不接受拖入，避免「拖到课程上」把它改名
+                  if (!isFolder) return
                   if (!dragRel || dragRel === node.rel) return
                   if (dragRel.startsWith(node.rel + '/')) return
                   event.preventDefault()
@@ -1853,13 +1863,14 @@ function renderInline(text, base) {
                   if (dropRel === node.rel) setDropRel('')
                 },
                 onDrop: (event) => {
+                  if (!isFolder) return
                   event.preventDefault()
                   event.stopPropagation()
                   const from = dragRel
                   setDropRel('')
                   setDragRel('')
                   if (!from || from === node.rel) return
-                  void moveCourse(from, isFolder ? node.rel : parentOf(node.rel))
+                  void moveCourse(from, node.rel)
                 },
                 style: {
                   ...S.treeRow(active),
@@ -1957,7 +1968,7 @@ function renderInline(text, base) {
               const from = dragRel
               setDropRel('')
               setDragRel('')
-              if (from) void moveCourse(from, '')
+              if (from && from.includes('/')) void moveCourse(from, '')
             },
           },
           h(
