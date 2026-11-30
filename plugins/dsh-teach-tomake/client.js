@@ -1853,7 +1853,15 @@ function MentorPage(props) {
       const openSession = (props && props.openSession) || (() => {})
       const lang = useLang()
       const modeInfo = useMode()
-      const panelSid = currentSessionId(props)
+      const panelSid =
+        currentSessionId(props) ||
+        (() => {
+          try {
+            return String(window.__dmSessionId || '')
+          } catch {
+            return ''
+          }
+        })()
       const modeOn =
         modeInfo && modeInfo.scope === 'session'
           ? Boolean(panelSid && (modeInfo.sessions || []).includes(panelSid))
@@ -4364,6 +4372,12 @@ function MentorPage(props) {
         const scope = (modeInfo && modeInfo.scope) || 'global'
         const sessions = (modeInfo && modeInfo.sessions) || []
         const sid = currentSessionId(props)
+        // 面板（main 槽）可能拿不到 sessionId，这里把胶囊看到的会话 id 发布出去
+        try {
+          window.__dmSessionId = sid || ''
+        } catch {
+          // 忽略
+        }
         // 仅本对话时：只有本会话在名单里才算开着；没开过的新对话默认关
         const on = scope === 'session' ? Boolean(sid && sessions.includes(sid)) : globalOn
         const text = STR[langState.value] || STR.zh

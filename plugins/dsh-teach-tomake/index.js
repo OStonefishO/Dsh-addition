@@ -864,9 +864,10 @@ export function apply(ctx, config = {}) {
           if (scope === 'session') {
             const sid = String(body?.sessionId ?? '').trim()
             if (!sid) {
-              // 没有会话 id：当成主开关用
-              mode.on = wantOn
-              if (!wantOn) mode.sessionIds = []
+              // 没有会话 id：只允许「开」，不许在这里关掉总开关（避免误伤别的会话）
+              if (wantOn) {
+                mode.on = true
+              }
             } else if (wantOn) {
               // 只给这个会话开：主开关保持可用，不动别的会话
               if (!mode.sessionIds.includes(sid)) mode.sessionIds = mode.sessionIds.concat([sid])
