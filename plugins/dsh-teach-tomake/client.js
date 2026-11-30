@@ -374,7 +374,12 @@ window.__ModuleLoader__.load({
         const res = await fetch('/teach/api/mode', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ on: next, scope, sessionId: options?.sessionId || '' }),
+          body: JSON.stringify({
+            on: next,
+            scope,
+            sessionId: options?.sessionId || '',
+            scopeOnly: options?.scopeOnly === true,
+          }),
         })
         if (res.ok) {
           const data = await res.json()
@@ -2809,9 +2814,10 @@ function MentorPage(props) {
                 },
                 title: t.scopeToggleHint,
                 onClick: () =>
-                  void setMode(modeOn, {
+                  void setMode(true, {
                     scope: modeState.scope === 'session' ? 'global' : 'session',
                     sessionId: panelSid,
+                    scopeOnly: true,
                   }),
               },
               modeState.scope === 'session' ? t.scopeSession : t.scopeGlobal,
@@ -4393,9 +4399,10 @@ function MentorPage(props) {
               },
               onContextMenu: (event) => {
                 event.preventDefault()
-                void setMode(on, {
+                void setMode(true, {
                   scope: scope === 'session' ? 'global' : 'session',
-                  sessionId: currentSessionId(props),
+                  sessionId: sid,
+                  scopeOnly: true,
                 })
               },
             },

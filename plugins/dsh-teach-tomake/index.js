@@ -826,6 +826,35 @@ export function apply(ctx, config = {}) {
           const body = await readBody(req)
           const scope = body?.scope === 'session' ? 'session' : body?.scope === 'global' ? 'global' : mode.scope
           const wantOn = body?.on === true
+          // 只切范围：谁都不关，当前会话在收窄时保持开着
+          if (body?.scopeOnly === true) {
+            mode.scope = scope
+            mode.on = true
+            mode.pendingBind = false
+            if (scope === 'session') {
+              const sid = String(body?.sessionId ?? '').trim()
+              if (sid && !mode.sessionIds.includes(sid)) mode.sessionIds = mode.sessionIds.concat([sid])
+            } else {
+              mode.sessionIds = []
+            }
+            applyMode()
+            await writeConfigFile({
+              mode: mode.on,
+              scope: mode.scope,
+              sessionIds: mode.sessionIds,
+              pendingBind: mode.pendingBind,
+            })
+            sendJson(res, 200, {
+              ok: true,
+              on: mode.on,
+              scope: mode.scope,
+              sessions: mode.sessionIds.slice(),
+              sessionCount: mode.sessionIds.length,
+              pendingBind: mode.pendingBind,
+              registered: Boolean(mode.dispose),
+            })
+            return
+          }
           mode.scope = scope
           if (body?.reset === true) {
             mode.sessionIds = []
