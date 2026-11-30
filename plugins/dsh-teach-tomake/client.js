@@ -126,6 +126,10 @@ window.__ModuleLoader__.load({
         searchPlaceholder: '搜索课程 / 文件 / 内容',
         searchEmpty: '没有匹配的内容',
         scopeLabel: '筛选',
+        scopeGlobal: '全局',
+        scopeSession: '仅本会话',
+        scopeSessionShort: '本对话',
+        scopeToggleHint: '切换作用范围：全局 = 所有会话都带导师模式；仅本会话 = 只在这个对话里生效',
         scopeHint: '搜索范围：课程（全库）/ 文件 / 内容，点开可切换',
         searchPlaceholderOne: '只在当前课程里搜索',
         scopeTitle: '课程',
@@ -267,6 +271,10 @@ window.__ModuleLoader__.load({
         searchPlaceholder: 'Search courses / files / text',
         searchEmpty: 'No matches',
         scopeLabel: 'Filter',
+        scopeGlobal: 'All chats',
+        scopeSession: 'This chat',
+        scopeSessionShort: 'chat',
+        scopeToggleHint: 'Scope: all chat sessions, or only this conversation',
         scopeHint: 'Search scope: courses / files / content',
         searchPlaceholderOne: 'Search this course only',
         scopeTitle: 'Courses',
@@ -325,8 +333,8 @@ window.__ModuleLoader__.load({
 
     /* ------------------------------------------------------- 导师模式开关 */
     // 一个极小的全局 store：面板里的开关和输入框上的胶囊共用同一份状态
-    const modeState = { on: false, loaded: false, listeners: new Set() }
-    const emitMode = () => modeState.listeners.forEach((fn) => fn(modeState.on))
+    const modeState = { on: false, scope: 'global', sessions: [], loaded: false, listeners: new Set() }
+    const emitMode = () => modeState.listeners.forEach((fn) => fn({ on: modeState.on, scope: modeState.scope, sessions: modeState.sessions.slice() }))
 
     async function refreshMode() {
       try {
@@ -334,6 +342,8 @@ window.__ModuleLoader__.load({
         if (!res.ok) return
         const data = await res.json()
         modeState.on = data.on === true
+        modeState.scope = data.scope === 'session' ? 'session' : 'global'
+        modeState.sessions = Array.isArray(data.sessions) ? data.sessions.map(String) : []
         modeState.loaded = true
         emitMode()
       } catch (err) {
@@ -341,22 +351,45 @@ window.__ModuleLoader__.load({
       }
     }
 
-    async function setMode(next) {
+    /** 尽量拿到当前会话 id；拿不到就交给 Host 在下次提问时自动绑定 */
+    function currentSessionId(props) {
+      const direct = props?.sessionId || props?.session?.id || props?.context?.session?.id
+      if (direct) return String(direct)
+      try {
+        const boot = window.__DSH_BOOT__ || {}
+        const fromBoot = boot.sessionId || boot.session?.id
+        if (fromBoot) return String(fromBoot)
+      } catch {
+        // 忽略
+      }
+      return ''
+    }
+
+    async function setMode(next, options) {
+      const scope = options?.scope === 'session' ? 'session' : options?.scope === 'global' ? 'global' : modeState.scope
       modeState.on = next
+      modeState.scope = scope
       emitMode()
       try {
-        await fetch('/teach/api/mode', {
+        const res = await fetch('/teach/api/mode', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ on: next }),
+          body: JSON.stringify({ on: next, scope, sessionId: options?.sessionId || '' }),
         })
+        if (res.ok) {
+          const data = await res.json()
+          modeState.on = data.on === true
+          modeState.scope = data.scope === 'session' ? 'session' : 'global'
+          modeState.sessions = Array.isArray(data.sessions) ? data.sessions.map(String) : []
+          emitMode()
+        }
       } catch (err) {
         console.warn('[dsh-teach-tomake] mode toggle failed', err)
       }
     }
 
     function useMode() {
-      const [value, setValue] = React.useState(modeState.on)
+      const [value, setValue] = React.useState({ on: modeState.on, scope: modeState.scope, sessions: modeState.sessions.slice() })
       React.useEffect(() => {
         const fn = (next) => setValue(next)
         modeState.listeners.add(fn)
@@ -1814,7 +1847,12 @@ function GuardedPanel(props) {
 function MentorPage(props) {
       const openSession = (props && props.openSession) || (() => {})
       const lang = useLang()
-      const modeOn = useMode()
+      const modeInfo = useMode()
+      const panelSid = currentSessionId(props)
+      const modeOn =
+        modeInfo && modeInfo.scope === 'session'
+          ? Boolean(panelSid && (modeInfo.sessions || []).includes(panelSid))
+          : modeInfo && modeInfo.on
       const t = STR[lang] || STR.zh
       const [catalog, setCatalog] = React.useState(null)
       const [status, setStatus] = React.useState('loading')
@@ -2747,8 +2785,38 @@ function MentorPage(props) {
           h(
             'div',
             { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px 8px' } },
-            h('div', { style: { ...S.asideHead, padding: 0, flex: 1, minWidth: 0 } }, t.root + ' · ' + lessons.length + ' ' + t.lessons),
-            h('span', { style: { fontSize: 10.5, color: C.dim, whiteSpace: 'nowrap' } }, t.modeLabel),
+            h(
+              'div',
+              { style: { ...S.asideHead, padding: 0, flex: 1, minWidth: 0, textTransform: 'none', letterSpacing: 0, fontSize: 11.5 } },
+              t.root + ' · ' + lessons.length + ' ' + t.lessons,
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                style: {
+                  height: 22,
+                  padding: '0 9px',
+                  borderRadius: 6,
+                  border: '1px solid ' + (modeState.scope === 'session' ? C.brand : C.line2),
+                  background: modeState.scope === 'session' ? 'rgba(58,160,255,0.14)' : 'transparent',
+                  color: modeState.scope === 'session' ? C.brand : C.text,
+                  fontSize: 11,
+                  lineHeight: '20px',
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                  font: 'inherit',
+                },
+                title: t.scopeToggleHint,
+                onClick: () =>
+                  void setMode(modeOn, {
+                    scope: modeState.scope === 'session' ? 'global' : 'session',
+                    sessionId: panelSid,
+                  }),
+              },
+              modeState.scope === 'session' ? t.scopeSession : t.scopeGlobal,
+            ),
+            h('span', { style: { fontSize: 11, color: C.dim, whiteSpace: 'nowrap' } }, t.modeLabel),
             h(
               'button',
               {
@@ -2756,7 +2824,7 @@ function MentorPage(props) {
                 title: t.modeHint,
                 'aria-pressed': modeOn ? 'true' : 'false',
                 style: { ...S.toolSwitch(modeOn), marginTop: 0 },
-                onClick: () => void setMode(!modeOn),
+                onClick: () => void setMode(!modeOn, { sessionId: panelSid }),
               },
               h('span', { style: S.toolSwitchKnob(modeOn) }),
             ),
@@ -4284,8 +4352,14 @@ function MentorPage(props) {
       )
 
       // 输入框上方的小胶囊：和面板里的开关一样，只切模式，不跳转页面
-      function MentorPill() {
-        const on = useMode()
+      function MentorPill(props) {
+        const modeInfo = useMode()
+        const globalOn = modeInfo && modeInfo.on
+        const scope = (modeInfo && modeInfo.scope) || 'global'
+        const sessions = (modeInfo && modeInfo.sessions) || []
+        const sid = currentSessionId(props)
+        // 仅本对话时：只有本会话在名单里才算开着；没开过的新对话默认关
+        const on = scope === 'session' ? Boolean(sid && sessions.includes(sid)) : globalOn
         const text = STR[langState.value] || STR.zh
         // 纯开关：只切模式，不跳转任何页面；默认几乎隐形，悬浮才显出边框
         const css =
@@ -4307,11 +4381,27 @@ function MentorPage(props) {
               type: 'button',
               className: 'dm-pill',
               'data-on': on ? 'true' : 'false',
-              title: on ? text.composerOn : text.composerOff,
-              onClick: () => void setMode(!on),
+              title:
+                (on ? text.composerOn : text.composerOff) +
+                ' · ' +
+                (scope === 'session' ? text.scopeSession : text.scopeGlobal) +
+                '（右键切换范围）',
+              onClick: () => {
+                // 仅本对话 + 拿不到会话 id 时，默认当成「给这个对话打开」
+                const next = scope === 'session' && !sid ? true : !on
+                void setMode(next, { scope, sessionId: sid })
+              },
+              onContextMenu: (event) => {
+                event.preventDefault()
+                void setMode(on, {
+                  scope: scope === 'session' ? 'global' : 'session',
+                  sessionId: currentSessionId(props),
+                })
+              },
             },
             h('span', { className: 'dm-dot', key: 'd' }),
             text.composer,
+            scope === 'session' ? h('span', { key: 'sc', style: { opacity: 0.75, marginLeft: 2 } }, '·' + text.scopeSessionShort) : null,
           ),
         )
       }

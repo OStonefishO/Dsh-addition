@@ -12,7 +12,7 @@
  * 只碰 `D:\导师模式` 里的文件与用户自己的工具箱清单，不写 profile 配置。
  */
 import { spawn } from 'node:child_process'
-import { copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { appendFile, copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -709,7 +709,24 @@ export function apply(ctx, config = {}) {
 
   /* ------------------------------------------------------------ 模式开关 */
 
-  const mode = { on: false, dispose: null }
+  const mode = { on: false, scope: 'global', sessionIds: [], pendingBind: false, dispose: null }
+
+  /** 从 prompt 的 context 里取当前会话 id（不同版本字段名不一样，都试一遍） */
+  function sessionIdOf(context) {
+    const header = context?.agent?.session?.header
+    return String(
+      header?.id || header?.sessionId || context?.agent?.session?.id || context?.session?.id || '',
+    )
+  }
+
+  /** 这段提示要不要出现在这次的 system prompt 里 */
+  function mentorActiveFor(context) {
+    if (!mode.on) return false
+    if (mode.scope === 'global') return true
+    const sid = sessionIdOf(context)
+    if (!sid) return false
+    return mode.sessionIds.includes(sid)
+  }
 
   async function readConfigFile() {
     try {
@@ -740,7 +757,11 @@ export function apply(ctx, config = {}) {
     const prompt = ctx.get?.('systemPrompt')
     if (!prompt || typeof prompt.section !== 'function') return
     try {
-      mode.dispose = prompt.section({ name: 'dev-mentor-mode', order: 900, text: MENTOR_PROMPT })
+      mode.dispose = prompt.section({
+        name: 'dev-mentor-mode',
+        order: 900,
+        text: (context) => (mentorActiveFor(context) ? MENTOR_PROMPT : ''),
+      })
     } catch (error) {
       console.warn('[dsh-teach-tomake] cannot register mentor prompt', error)
     }
@@ -748,6 +769,9 @@ export function apply(ctx, config = {}) {
 
   readConfigFile().then(async (saved) => {
     mode.on = saved?.mode === true
+    mode.scope = saved?.scope === 'session' ? 'session' : 'global'
+    mode.sessionIds = Array.isArray(saved?.sessionIds) ? saved.sessionIds.map(String) : []
+    mode.pendingBind = saved?.pendingBind === true
     applyMode()
     await applyToolboxPrompt(await currentRoot())
   })
@@ -775,17 +799,74 @@ export function apply(ctx, config = {}) {
       const pathname = url.pathname.replace(/\/+$/, '')
       const root = await currentRoot()
 
+      if (req.method === 'POST' && pathname === '/teach/api/debug-props') {
+        const body = await readBody(req)
+        try {
+          const line = new Date().toISOString() + ' ' + JSON.stringify(body) + '\n'
+          await appendFile(path.join(os.homedir(), '.dsh', 'dsh-teach-tomake.log'), line, 'utf8')
+        } catch {
+          // 调试用，失败就算了
+        }
+        sendJson(res, 200, { ok: true })
+        return
+      }
       if (pathname === '/teach/api/mode') {
         if (req.method === 'GET') {
-          sendJson(res, 200, { on: mode.on, root, registered: Boolean(mode.dispose) })
+          sendJson(res, 200, {
+            on: mode.on,
+            scope: mode.scope,
+            sessions: mode.sessionIds.slice(),
+            pendingBind: mode.pendingBind,
+            root,
+            registered: Boolean(mode.dispose),
+          })
           return
         }
         if (req.method === 'POST') {
           const body = await readBody(req)
-          mode.on = body?.on === true
+          const scope = body?.scope === 'session' ? 'session' : body?.scope === 'global' ? 'global' : mode.scope
+          const wantOn = body?.on === true
+          mode.scope = scope
+          if (body?.reset === true) {
+            mode.sessionIds = []
+            mode.pendingBind = false
+            mode.on = wantOn
+          }
+          if (scope === 'session') {
+            const sid = String(body?.sessionId ?? '').trim()
+            if (!sid) {
+              // 没有会话 id：当成主开关用
+              mode.on = wantOn
+              if (!wantOn) mode.sessionIds = []
+            } else if (wantOn) {
+              // 只给这个会话开：主开关保持可用，不动别的会话
+              if (!mode.sessionIds.includes(sid)) mode.sessionIds = mode.sessionIds.concat([sid])
+              mode.on = true
+            } else {
+              // 只把本会话移出名单，绝不动主开关
+              mode.sessionIds = mode.sessionIds.filter((id) => id !== sid)
+            }
+            mode.pendingBind = false
+          } else {
+            mode.on = wantOn
+            mode.sessionIds = []
+            mode.pendingBind = false
+          }
           applyMode()
-          await writeConfigFile({ mode: mode.on })
-          sendJson(res, 200, { ok: true, on: mode.on, registered: Boolean(mode.dispose) })
+          await writeConfigFile({
+            mode: mode.on,
+            scope: mode.scope,
+            sessionIds: mode.sessionIds,
+            pendingBind: mode.pendingBind,
+          })
+          sendJson(res, 200, {
+            ok: true,
+            on: mode.on,
+            scope: mode.scope,
+            sessions: mode.sessionIds.slice(),
+            pendingBind: mode.pendingBind,
+            registered: Boolean(mode.dispose),
+          })
           return
         }
       }
