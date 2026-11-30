@@ -709,7 +709,7 @@ export function apply(ctx, config = {}) {
 
   /* ------------------------------------------------------------ 模式开关 */
 
-  const mode = { on: false, scope: 'global', sessionIds: [], pendingBind: false, dispose: null }
+  const mode = { on: false, scope: 'global', sessionIds: [], recent: [], pendingBind: false, dispose: null }
 
   /** 从 prompt 的 context 里取当前会话 id（不同版本字段名不一样，都试一遍） */
   function sessionIdOf(context) {
@@ -722,7 +722,14 @@ export function apply(ctx, config = {}) {
   /** 这段提示要不要出现在这次的 system prompt 里 */
   function mentorActiveFor(context) {
     if (!mode.on) return false
-    if (mode.scope === 'global') return true
+    if (mode.scope === 'global') {
+      // 全局模式下把真正来提问的会话记下来，收窄到「仅本对话」时好把它们继续开着
+      const sid = sessionIdOf(context)
+      if (sid && !mode.recent.includes(sid)) {
+        mode.recent = [sid, ...mode.recent].slice(0, 20)
+      }
+      return true
+    }
     const sid = sessionIdOf(context)
     if (!sid) return false
     return mode.sessionIds.includes(sid)
@@ -771,6 +778,7 @@ export function apply(ctx, config = {}) {
     mode.on = saved?.mode === true
     mode.scope = saved?.scope === 'session' ? 'session' : 'global'
     mode.sessionIds = Array.isArray(saved?.sessionIds) ? saved.sessionIds.map(String) : []
+    mode.recent = Array.isArray(saved?.recent) ? saved.recent.map(String) : []
     mode.pendingBind = saved?.pendingBind === true
     applyMode()
     await applyToolboxPrompt(await currentRoot())
@@ -832,16 +840,18 @@ export function apply(ctx, config = {}) {
             mode.on = true
             mode.pendingBind = false
             if (scope === 'session') {
+              // 收窄到「仅本对话」：原先开着的（全局下活跃过的 + 名单里的 + 当前这个）全都继续开着
               const sid = String(body?.sessionId ?? '').trim()
-              if (sid && !mode.sessionIds.includes(sid)) mode.sessionIds = mode.sessionIds.concat([sid])
-            } else {
-              mode.sessionIds = []
+              const keep = [...new Set([...(mode.recent || []), ...mode.sessionIds, ...(sid ? [sid] : [])])]
+              mode.sessionIds = keep.slice(0, 20)
             }
+            // 切回全局时保留名单，不做清空（下次收窄还能用）
             applyMode()
             await writeConfigFile({
               mode: mode.on,
               scope: mode.scope,
               sessionIds: mode.sessionIds,
+              recent: mode.recent,
               pendingBind: mode.pendingBind,
             })
             sendJson(res, 200, {
@@ -887,6 +897,7 @@ export function apply(ctx, config = {}) {
             mode: mode.on,
             scope: mode.scope,
             sessionIds: mode.sessionIds,
+            recent: mode.recent,
             pendingBind: mode.pendingBind,
           })
           sendJson(res, 200, {
