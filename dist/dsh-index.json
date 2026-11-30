@@ -22,7 +22,16 @@
       "fs-write": { "title": { "en": "Writes files", "zh": "写入文件" } },
       "fs-read": { "title": { "en": "Reads files", "zh": "读取文件" } }
     },
-    "sortKeys": {}
+    "sortKeys": {
+      "stars": {
+        "title": { "en": "Stars", "zh": "星标" },
+        "order": "desc"
+      },
+      "added": {
+        "title": { "en": "Recently added", "zh": "最近收录" },
+        "order": "desc"
+      }
+    }
   },
   "plugins": [
     {
