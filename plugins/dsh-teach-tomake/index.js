@@ -436,10 +436,82 @@ const TOOL_CATALOG = [
   { id: 'web', name: '网页搜索', what: '查文档、查版本行为', kind: 'builtin', always: true },
 ]
 
-function probeTool(tool, patchText) {
+const MCP_CENTER = path.join(os.homedir(), '.dsh', 'mcp-center.json')
+
+/** 这台机器上各 MCP server 的启动配方（装过一次就照这个写） */
+const MCP_RECIPES = {
+  blender: {
+    name: 'blender',
+    type: 'stdio',
+    command: 'C:\\Users\\MECHREVO\\.local\\bin\\mcp-for-blender.exe',
+    args: [],
+    env: { BLENDER_HOST: 'localhost', BLENDER_PORT: '9876', DISABLE_TELEMETRY: 'true' },
+    needs: 'Blender 里启用 MCP for Blender 插件并开始监听 9876 端口',
+  },
+  unity: {
+    name: 'unity',
+    type: 'stdio',
+    command: 'C:\\Users\\MECHREVO\\.local\\bin\\mcp-for-unity.exe',
+    args: [],
+    env: {},
+    needs: 'Unity 里装好 MCP for Unity 包，保持编辑器打开',
+  },
+  'godot-ai': {
+    name: 'godot-ai',
+    type: 'stdio',
+    command: 'C:\\Users\\MECHREVO\\.local\\bin\\godot-ai.exe',
+    args: ['attach', '--port', '8000', '--ws-port', '9500'],
+    env: {},
+    needs: 'Godot 里启用 godot-ai 插件（连接 8000 端口）',
+  },
+  flstudio: {
+    name: 'flstudio',
+    type: 'stdio',
+    command: 'C:\\Users\\MECHREVO\\AppData\\Roaming\\uv\\tools\\mcp-flstudio\\Scripts\\python.exe',
+    args: ['-m', 'fl_studio_mcp.server'],
+    env: { PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
+    needs: 'FL Studio 打开并在 MIDI 设置里启用 FLStudioMCP 控制器',
+  },
+  lmms: {
+    name: 'lmms',
+    type: 'stdio',
+    command: 'C:\\PROGRA~1\\nodejs\\node.exe',
+    args: ['C:\\Users\\MECHREVO\\AppData\\Roaming\\npm\\node_modules\\@sarutobi-sasuke\\lmms-mcp\\server.mjs'],
+    env: {
+      LMMS_WORKSPACE: 'D:\\AI agent 大玩家\\学习参考\\新建文件夹\\music-workspace\\lmms',
+      LMMS_EXECUTABLE: 'D:/软件/LMMS/lmms.exe',
+    },
+    needs: '本机装好 LMMS 可执行文件',
+  },
+  vscode: {
+    name: 'vscode',
+    type: 'stdio',
+    command: 'C:\\PROGRA~1\\nodejs\\node.exe',
+    args: ['C:\\Users\\MECHREVO\\.dsh\\mcp\\vscode-bridge\\server.js'],
+    env: { VSCODE_BRIDGE_PORT: '3789' },
+    needs: 'VS Code 里装 XsBridge 扩展并保持窗口打开',
+  },
+}
+
+async function readMcpCenter() {
+  try {
+    const parsed = JSON.parse(await readFile(MCP_CENTER, 'utf8'))
+    return Array.isArray(parsed?.servers) ? parsed.servers : []
+  } catch {
+    return []
+  }
+}
+
+async function mcpServerNames() {
+  const servers = await readMcpCenter()
+  return servers.map((server) => String(server?.name ?? '')).filter(Boolean)
+}
+function probeTool(tool, patchText, mcpNames = []) {
   if (tool.always) return true
   if (tool.path) return existsSync(tool.path)
   if (tool.mcp) {
+    // mcp-center.json 里注册过就算装了（现在 MCP 都走这里，不再写进 patch）
+    if (mcpNames.includes(tool.mcp)) return true
     if (!patchText) return false
     const escaped = tool.mcp.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const asServerName = new RegExp('serverName\\s*:\\s*[\'"]?' + escaped + '[\'"]?\\s*$', 'im')
@@ -486,6 +558,7 @@ async function writeToolbox(root, tools, notes) {
 async function buildToolbox(root, patchText) {
   const state = await readToolboxState(root)
   const enabled = state?.tools ?? TOOL_CATALOG.filter((tool) => tool.always).map((tool) => tool.id)
+  const mcpNames = await mcpServerNames()
   return {
     root,
     enabled,
@@ -495,7 +568,7 @@ async function buildToolbox(root, patchText) {
       name: tool.name,
       what: tool.what,
       kind: tool.kind,
-      available: probeTool(tool, patchText),
+      available: probeTool(tool, patchText, mcpNames),
       install: tool.mcp ? `安装 / 连接 ${tool.name}（MCP 服务器）` : tool.path && !tool.always ? `把 ${tool.name} 放到 ${tool.path}` : '',
     })),
   }
@@ -1194,6 +1267,47 @@ export function apply(ctx, config = {}) {
           items.filter((entry) => entry.id !== id),
         )
         sendJson(res, 200, { ok: true })
+        return
+      }
+
+      if (req.method === 'POST' && pathname === '/teach/api/mcp/install') {
+        const body = await readBody(req)
+        const id = String(body?.id ?? '')
+        const tool = TOOL_CATALOG.find((item) => item.id === id)
+        const recipe = tool?.mcp ? MCP_RECIPES[tool.mcp] : null
+        if (!recipe) {
+          sendJson(res, 400, { ok: false, error: '这个工具没有现成的 MCP 配方' })
+          return
+        }
+        let servers = await readMcpCenter()
+        const already = servers.some((server) => String(server?.name) === recipe.name)
+        let backup = ''
+        if (!already) {
+          await mkdir(path.dirname(MCP_CENTER), { recursive: true })
+          if (existsSync(MCP_CENTER)) {
+            backup = `${MCP_CENTER}.bak-${Date.now()}`
+            await copyFile(MCP_CENTER, backup)
+          }
+          const entry = {
+            id: `srv_${recipe.name.replace(/[^a-z0-9]+/gi, '_')}`,
+            name: recipe.name,
+            type: recipe.type,
+            command: recipe.command,
+            args: recipe.args,
+            env: recipe.env,
+          }
+          servers = servers.concat([entry])
+          await writeFile(MCP_CENTER, JSON.stringify({ servers }, null, 2) + '\n', 'utf8')
+        }
+        const paste = already
+          ? `「${tool.name}」其实已经写在 ${MCP_CENTER} 里了，但工具箱还显示未安装。` +
+            `帮我确认 MCP server「${recipe.name}」有没有真的连上：用 mcp__${recipe.name}__* 的工具探一下；` +
+            `连不上就按这个前提排查——${recipe.needs}。`
+          : `我刚在「开发者导师 · 工具箱」点了「让导师安装 ${tool.name}」。` +
+            `配置已经写进 ${MCP_CENTER}（原文件备份：${backup || '无'}），新增的 server 名是「${recipe.name}」。` +
+            `请接着做完：1）重启 MCP 让它连上；2）用 mcp__${recipe.name}__* 的工具验证能列出来；` +
+            `3）回到工具箱确认这一项变成「可用」。如果需要额外装东西，前提是：${recipe.needs}。做完告诉我结果。`
+        sendJson(res, 200, { ok: true, already, file: MCP_CENTER, backup, name: recipe.name, paste })
         return
       }
 

@@ -148,6 +148,14 @@ window.__ModuleLoader__.load({
         missing: '未安装',
         installHint: '需要先装：',
         askInstall: '让导师安装',
+        mcpWrote: '已写入配置',
+        mcpAlready: '本来就已经配置过',
+        mcpFileNow: '已把 MCP server 写进：',
+        mcpFileHad: '配置里已经有它：',
+        mcpPasteHint: '下面这段直接粘到输入框发给我，我接着把它装完：',
+        mcpCopy: '复制',
+        mcpCopied: '已复制到剪贴板',
+        close: '关闭',
         cancel: '取消',
         projectHint: '点文件夹 = 资源管理器打开；点 md / 图片 = 面板内预览；↗ = 系统默认程序打开',
         preview: '预览',
@@ -281,6 +289,14 @@ window.__ModuleLoader__.load({
         missing: 'missing',
         installHint: 'Needs install: ',
         askInstall: 'Ask the mentor to install',
+        mcpWrote: 'Config written',
+        mcpAlready: 'Already configured',
+        mcpFileNow: 'MCP server written to: ',
+        mcpFileHad: 'Already present in: ',
+        mcpPasteHint: 'Paste this into the composer and send it to me:',
+        mcpCopy: 'Copy',
+        mcpCopied: 'Copied to clipboard',
+        close: 'Close',
         cancel: 'Cancel',
         projectHint: 'Folder = open in Explorer · md / image = preview here · ↗ = open with the default app',
         preview: 'Preview',
@@ -1814,6 +1830,8 @@ function MentorPage(props) {
       const [toolboxOpen, setToolboxOpen] = React.useState(false)
       const [draftTool, setDraftTool] = React.useState('')
       const [pending, setPending] = React.useState(null)
+      const [installResult, setInstallResult] = React.useState(null)
+      const [copied, setCopied] = React.useState(false)
       const [rawView, setRawView] = React.useState(null)
       const [savedAt, setSavedAt] = React.useState(0)
       const [picking, setPicking] = React.useState(false)
@@ -2351,14 +2369,47 @@ function MentorPage(props) {
         }
       }
 
+      async function copyPaste(text) {
+        try {
+          await navigator.clipboard.writeText(text)
+          setCopied(true)
+          return true
+        } catch {
+          setCopied(false)
+          return false
+        }
+      }
+
+      /** 点「让导师安装」：MCP 工具直接把 server 写进 mcp-center.json，并把要发给我的话准备好 */
+      async function startInstall(tool) {
+        setPending(null)
+        setCopied(false)
+        if (tool.kind === 'mcp') {
+          try {
+            const res = await fetch('/teach/api/mcp/install', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ id: tool.id }),
+            })
+            const json = await res.json()
+            if (json && json.ok) {
+              setInstallResult({ tool, ...json })
+              return
+            }
+          } catch {
+            // 落回下面的兜底
+          }
+        }
+        openSession(
+          '请安装并启用「' + tool.name + '」，然后运行一次验证它确实能用。' +
+            (tool.install ? '依赖说明：' + tool.install : '') +
+            '装好后把结果写进课程仓库的 toolbox.json 里。',
+        )
+      }
+
       function confirmInstall() {
         if (!pending) return
-        openSession(
-          '请安装并启用「' + pending.name + '」，然后运行一次验证它确实能用。' +
-            (pending.install ? '\n依赖说明：' + pending.install : '') +
-            '\n装好后把结果写进 D:\导师模式\toolbox 的对应记录里。',
-        )
-        setPending(null)
+        void startInstall(pending)
       }
 
       const lessons = (catalog && Array.isArray(catalog.lessons) && catalog.lessons) || []
@@ -3423,7 +3474,7 @@ function MentorPage(props) {
                             {
                               type: 'button',
                               style: { ...S.btnSm, marginTop: 6, borderColor: C.warn, color: C.warn },
-                              onClick: () => setPending(tool),
+                              onClick: () => void startInstall(tool),
                             },
                             t.askInstall,
                           ),
@@ -3532,6 +3583,61 @@ function MentorPage(props) {
                 { style: S.modalActions },
                 h('button', { type: 'button', style: S.btn, onClick: () => setPending(null) }, t.cancel),
                 h('button', { type: 'button', style: S.primaryBtn, onClick: confirmInstall }, t.askInstall),
+              ),
+            ),
+          )
+        : null
+
+      const installResultModal = installResult
+        ? h(
+            'div',
+            { style: S.modalWrap, onMouseDown: () => setInstallResult(null) },
+            h(
+              'div',
+              {
+                style: { ...S.modal, width: 760 },
+                onClick: (event) => event.stopPropagation(),
+                onMouseDown: (event) => event.stopPropagation(),
+              },
+              h('div', { style: S.modalTitle }, installResult.tool.name + ' · ' + (installResult.already ? t.mcpAlready : t.mcpWrote)),
+              h(
+                'div',
+                { style: { ...S.toolWhat, marginBottom: 10, wordBreak: 'break-all' } },
+                (installResult.already ? t.mcpFileHad : t.mcpFileNow) + ' ' + installResult.file +
+                  (installResult.backup ? '（备份 ' + installResult.backup + '）' : ''),
+              ),
+              h(
+                'div',
+                { style: { ...S.toolWhat, marginBottom: 6, color: C.brand, fontWeight: 600 } },
+                t.mcpPasteHint,
+              ),
+              h('textarea', {
+                value: installResult.paste,
+                readOnly: true,
+                spellCheck: false,
+                style: {
+                  width: '100%',
+                  minHeight: 132,
+                  padding: 10,
+                  borderRadius: 10,
+                  border: '1px solid ' + C.line2,
+                  background: C.layer2,
+                  color: C.text,
+                  font: '12px/1.7 Consolas, "Microsoft YaHei", monospace',
+                  resize: 'vertical',
+                },
+                onFocus: (event) => event.target.select(),
+              }),
+              h(
+                'div',
+                { style: { ...S.modalActions } },
+                copied ? h('span', { style: { ...S.toolWhat, color: C.ok, marginRight: 'auto' } }, t.mcpCopied) : null,
+                h(
+                  'button',
+                  { type: 'button', style: S.btn, onClick: () => void copyPaste(installResult.paste) },
+                  t.mcpCopy,
+                ),
+                h('button', { type: 'button', style: S.primaryBtn, onClick: () => setInstallResult(null) }, t.close),
               ),
             ),
           )
@@ -4138,6 +4244,7 @@ function MentorPage(props) {
         undoBar,
         viewer,
         installModal,
+        installResultModal,
         rawModal,
       )
     }
