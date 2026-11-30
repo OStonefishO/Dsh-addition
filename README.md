@@ -96,6 +96,49 @@ Dsh-addition/
 每次改动都会写进 [CHANGELOG.md](CHANGELOG.md)（新增 / 修复 / 变更三段，最新在最上面）。
 想知道某个功能是哪一版加的，直接查这个文件。
 
+## 发布到插件市场
+
+这个仓库自带一份**自己的插件市场索引**，DSH 的「插件市场」能直接读：
+
+```
+dist/dsh-index.json                       ← 索引（format 1，和社区市场同格式）
+https://cdn.jsdelivr.net/gh/OStonefishO/Dsh-addition@<commit>/dist/dsh-index.json
+```
+
+把上面这个 jsDelivr 固定地址填进 `%USERPROFILE%\.dsh\profiles\desktop\cordis.patch.yml`：
+
+```yaml
+- {
+    id: plugin-market,
+    name: "@deepseek-ai/dsh-plugin-market",
+    config:
+      {
+        indexes:
+          [
+            https://cdn.jsdelivr.net/gh/realguan/dsh-plugin-market@dist/dsh-index.json,
+            https://cdn.jsdelivr.net/gh/OStonefishO/Dsh-addition@<commit>/dist/dsh-index.json,
+          ]
+      }
+  }
+```
+
+关掉再打开插件市场插件（或重启 DSH）即可在「插件市场」里看到「开发者导师」。索引里登记的安装源是
+`git+https://github.com/OStonefishO/Dsh-addition.git#<commit>`，用户点安装就会按该 commit 拉取。
+
+### 发新版本时
+
+```powershell
+# 1. 改版本号 + 写 CHANGELOG
+# 2. 重新生成索引（自动填 version / commit / 时间戳）
+pwsh -File scripts/publish-market.ps1
+# 3. 提交并推送
+git add -A; git commit -m "market: v0.3.0"; git push
+# 4. 用新 commit 的固定地址替换 cordis.patch.yml 里的索引 URL（jsDelivr 对分支别名有缓存）
+```
+
+> 索引字段要求：`plugins[].metadata.category` 必须在 `metadata.categories` 里声明过，
+> `labels` / `sortKeys` 同理，否则市场会拒绝加载（报 `references undeclared id`）。
+
 ## 许可
 
 MIT，见 [LICENSE](LICENSE)。
