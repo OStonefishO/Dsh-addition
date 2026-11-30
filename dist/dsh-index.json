@@ -1,0 +1,69 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Dsh-addition by OStonefishO",
+    "zh": "Dsh-addition（石余的插件）"
+  },
+  "description": {
+    "en": "Plugins built for DeepSeek Harness. First entry: 开发者导师 (Developer Mentor) — a course-review panel plus an agent preset that turns every tutorial into red-circle screenshots, numbered code cards and a verified run.",
+    "zh": "给 DeepSeek Harness 写的插件。第一个：开发者导师 —— 侧栏课程复盘页 + 导师模式 preset，把每次教程沉淀成红圈图、逐行代码卡和真实跑通的证据。"
+  },
+  "metadata": {
+    "categories": {
+      "tools": {
+        "title": { "en": "Tools & Capabilities", "zh": "工具与能力" }
+      },
+      "ui": {
+        "title": { "en": "UI Enhancements", "zh": "UI 增强" }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-teach-tomake",
+      "title": "开发者导师",
+      "description": {
+        "en": "Developer Mentor: a sidebar panel that keeps every course in one reviewable repo — red-circle screenshots, per-field code cards, editor steps, verified run output — plus a 导师模式 agent preset. Reads and writes the course folder you choose, and can open files with the system default app.",
+        "zh": "开发者导师：侧栏常驻课程复盘页，把每次生成的教程、红圈标注图、逐行代码卡、操作步骤和跑通截图集中成一个可复习的仓库；同时提供「开发者导师模式」agent preset。会读写你指定的课程文件夹，并可用系统默认程序打开文件。"
+      },
+      "author": "OStonefishO",
+      "homepage": "https://github.com/OStonefishO/Dsh-addition#readme",
+      "repository": {
+        "url": "https://github.com/OStonefishO/Dsh-addition"
+      },
+      "metadata": {
+        "category": "tools",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "tutorial",
+          "mentor",
+          "course",
+          "screenshot",
+          "code-card",
+          "godot"
+        ],
+        "labels": ["fs-read", "fs-write", "shell"],
+        "sortKeys": {
+          "stars": 0,
+          "added": 1796054400
+        }
+      },
+      "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1796054400,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/OStonefishO/Dsh-addition",
+            "commit": "8f534b176e82520a9b2ca86e816d839b1fd8a963"
+          }
+        }
+      ]
+    }
+  ],
+  "x-provenance": {
+    "generatedBy": "Dsh-addition",
+    "generatedAt": "2026-11-30T20:20:00+08:00"
+  }
+}
