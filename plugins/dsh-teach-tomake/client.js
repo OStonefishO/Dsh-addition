@@ -4386,10 +4386,12 @@ function MentorPage(props) {
           '.dm-pill{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;margin-right:10px;' +
           'border:1px solid transparent;border-radius:999px;background:transparent;color:var(--dsw-alias-label-secondary);' +
           'opacity:.6;cursor:pointer;font:inherit;font-size:10px;line-height:16px;pointer-events:auto;position:relative;z-index:5;' +
+          'flex:0 0 auto;min-width:max-content;white-space:nowrap;flex-shrink:0;' +
           'transition:opacity .12s,border-color .12s,background .12s}' +
           '.dm-pill:hover{opacity:1;border-color:var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}' +
           '.dm-pill[data-on="true"]{opacity:1;color:var(--dsw-alias-state-success-primary)}' +
-          '.dm-dot{width:5px;height:5px;border-radius:999px;background:currentColor;opacity:.75}'
+          '.dm-dot{width:5px;height:5px;border-radius:999px;background:currentColor;opacity:.75;flex:0 0 auto}' +
+          '.dm-pill .dm-tag{white-space:nowrap;flex:0 0 auto}'
         return h(
           React.Fragment,
           null,
@@ -4422,7 +4424,9 @@ function MentorPage(props) {
             },
             h('span', { className: 'dm-dot', key: 'd' }),
             text.composer,
-            scope === 'session' ? h('span', { key: 'sc', style: { opacity: 0.75, marginLeft: 2 } }, '·' + text.scopeSessionShort) : null,
+            scope === 'session'
+              ? h('span', { key: 'sc', className: 'dm-tag', style: { opacity: 0.75, marginLeft: 2 } }, '·' + text.scopeSessionShort)
+              : null,
           ),
         )
       }
