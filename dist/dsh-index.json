@@ -11,24 +11,51 @@
   "metadata": {
     "categories": {
       "tools": {
-        "title": { "en": "Tools & Capabilities", "zh": "工具与能力" }
+        "title": {
+          "en": "Tools & Capabilities",
+          "zh": "工具与能力"
+        }
       },
       "ui": {
-        "title": { "en": "UI Enhancements", "zh": "UI 增强" }
+        "title": {
+          "en": "UI Enhancements",
+          "zh": "UI 增强"
+        }
       }
     },
     "labels": {
-      "shell": { "title": { "en": "Runs shell commands", "zh": "执行 Shell 命令" } },
-      "fs-write": { "title": { "en": "Writes files", "zh": "写入文件" } },
-      "fs-read": { "title": { "en": "Reads files", "zh": "读取文件" } }
+      "shell": {
+        "title": {
+          "en": "Runs shell commands",
+          "zh": "执行 Shell 命令"
+        }
+      },
+      "fs-write": {
+        "title": {
+          "en": "Writes files",
+          "zh": "写入文件"
+        }
+      },
+      "fs-read": {
+        "title": {
+          "en": "Reads files",
+          "zh": "读取文件"
+        }
+      }
     },
     "sortKeys": {
       "stars": {
-        "title": { "en": "Stars", "zh": "星标" },
+        "title": {
+          "en": "Stars",
+          "zh": "星标"
+        },
         "order": "desc"
       },
       "added": {
-        "title": { "en": "Recently added", "zh": "最近收录" },
+        "title": {
+          "en": "Recently added",
+          "zh": "最近收录"
+        },
         "order": "desc"
       }
     }
@@ -58,20 +85,24 @@
           "code-card",
           "godot"
         ],
-        "labels": ["fs-read", "fs-write", "shell"],
+        "labels": [
+          "fs-read",
+          "fs-write",
+          "shell"
+        ],
         "sortKeys": {
           "stars": 0,
-          "added": 1796054400
+          "added": 1796326547
         }
       },
       "versions": [
         {
-          "version": "0.2.0",
-          "publishTimestamp": 1796054400,
+          "version": "0.2.1",
+          "publishTimestamp": 1796326547,
           "source": {
             "type": "git",
             "url": "https://github.com/OStonefishO/Dsh-addition",
-            "commit": "8f534b176e82520a9b2ca86e816d839b1fd8a963"
+            "commit": "b1cb5ddfffe85bc0464a62c9bb7ccdfc3974f8b5"
           }
         }
       ]
