@@ -92,17 +92,17 @@
         ],
         "sortKeys": {
           "stars": 0,
-          "added": 1796326547
+          "added": 1796750178
         }
       },
       "versions": [
         {
-          "version": "0.2.1",
-          "publishTimestamp": 1796326547,
+          "version": "0.3.0",
+          "publishTimestamp": 1796750178,
           "source": {
             "type": "git",
             "url": "https://github.com/OStonefishO/Dsh-addition",
-            "commit": "b1cb5ddfffe85bc0464a62c9bb7ccdfc3974f8b5"
+            "commit": "e489bf127997e78cb6580ebde7d32535dd99ad47"
           }
         }
       ]
