@@ -441,10 +441,10 @@ window.__ModuleLoader__.load({
       },
       title: { fontSize: 16, fontWeight: 600, letterSpacing: 0.2 },
       chip: {
-        fontSize: 11,
-        lineHeight: '18px',
-        padding: '0 8px',
-        borderRadius: 9,
+        fontSize: 10.5,
+        lineHeight: '17px',
+        padding: '0 7px',
+        borderRadius: 8,
         border: '1px solid ' + C.line2,
         color: C.dim,
         whiteSpace: 'nowrap',
@@ -511,11 +511,12 @@ window.__ModuleLoader__.load({
         background: C.layer1,
       },
       asideHead: {
-        fontSize: 11,
-        letterSpacing: 0.6,
-        textTransform: 'uppercase',
+        fontSize: 11.5,
         color: C.dim,
         padding: '6px 8px 10px',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
       },
       row: (active) => ({
         display: 'block',
@@ -549,8 +550,9 @@ window.__ModuleLoader__.load({
         gap: 3,
         padding: '4px 6px',
         borderRadius: 8,
-        background: active ? C.layer2 : 'transparent',
-        border: '1px solid ' + (active ? C.brand : 'transparent'),
+        background: active ? C.layer1 : 'transparent',
+        border: '1px solid transparent',
+        boxShadow: active ? 'inset 2px 0 0 ' + C.brand : 'none',
         color: C.text,
         font: 'inherit',
       }),
@@ -652,7 +654,7 @@ window.__ModuleLoader__.load({
       },
       rowTitle: { fontSize: 13, lineHeight: '19px', marginTop: 2, wordBreak: 'break-word' },
       rowMeta: { fontSize: 11, color: C.dim, marginTop: 4, display: 'flex', gap: 8 },
-      main: { flex: 1, minWidth: 0, overflowY: 'auto', padding: '18px 24px 64px' },
+      main: { flex: 1, minWidth: 0, overflowY: 'auto', padding: '20px 34px 80px' },
       lessonHead: { display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' },
       lessonSeq: {
         fontSize: 12,
@@ -665,7 +667,7 @@ window.__ModuleLoader__.load({
       },
       lessonTitle: { fontSize: 20, fontWeight: 650, margin: 0 },
       meta: { fontSize: 12, color: C.dim, marginTop: 6, display: 'flex', gap: 14, flexWrap: 'wrap' },
-      tabs: { display: 'flex', gap: 6, margin: '16px 0 14px', borderBottom: '1px solid ' + C.line, paddingBottom: 8 },
+      tabs: { display: 'flex', gap: 6, margin: '18px 0 14px', borderBottom: '1px solid ' + C.line, paddingBottom: 10, alignItems: 'center' },
       tab: (active) => ({
         fontSize: 12.5,
         padding: '5px 11px',
@@ -676,9 +678,15 @@ window.__ModuleLoader__.load({
         color: active ? C.text : C.dim,
         font: 'inherit',
       }),
-      md: { fontSize: 13.5, lineHeight: '1.75', maxWidth: 980 },
-      mdH: { fontWeight: 650, margin: '22px 0 10px', lineHeight: '1.35' },
-      mdP: { margin: '10px 0' },
+      md: { fontSize: 13.5, lineHeight: '1.8', maxWidth: 1040 },
+      mdH: {
+        fontWeight: 650,
+        margin: '30px 0 12px',
+        lineHeight: '1.3',
+        borderLeft: '2px solid rgba(58,160,255,0.5)',
+        paddingLeft: 12,
+      },
+      mdP: { margin: '12px 0' },
       cardBox: {
         margin: '16px 0',
         border: '1px solid ' + C.line2,
@@ -809,17 +817,25 @@ window.__ModuleLoader__.load({
         color: C.dim,
       },
       hr: { border: 0, borderTop: '1px solid ' + C.line, margin: '20px 0' },
-      tableWrap: { overflowX: 'auto', margin: '12px 0' },
-      table: { borderCollapse: 'collapse', fontSize: 12.5, minWidth: 420 },
+      tableWrap: {
+        overflowX: 'auto',
+        margin: '14px 0',
+        border: '1px solid ' + C.line,
+        borderRadius: 10,
+      },
+      table: { borderCollapse: 'collapse', fontSize: 12.8, minWidth: 420, width: '100%' },
       th: {
         textAlign: 'left',
-        padding: '7px 10px',
+        padding: '9px 12px',
         borderBottom: '1px solid ' + C.line2,
         background: C.layer1,
+        color: C.dim,
+        fontSize: 11.5,
+        letterSpacing: 0.3,
         fontWeight: 600,
         whiteSpace: 'nowrap',
       },
-      td: { padding: '7px 10px', borderBottom: '1px solid ' + C.line, verticalAlign: 'top' },
+      td: { padding: '9px 12px', borderBottom: '1px solid ' + C.line, verticalAlign: 'top' },
       gallery: {
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
@@ -1665,7 +1681,18 @@ function renderInline(text, base, images) {
           const level = heading[1].length
           const size = [24, 19.5, 17, 15.5, 14.5, 13.5][level - 1]
           blocks.push(
-            h('h' + level, { key: 'h' + blocks.length, style: { ...S.mdH, fontSize: size } }, renderInline(heading[2], base, images)),
+            h(
+              'h' + level,
+              {
+                key: 'h' + blocks.length,
+                style: {
+                  ...S.mdH,
+                  fontSize: size,
+                  ...(level === 1 ? { borderLeft: 'none', paddingLeft: 0, margin: '4px 0 12px' } : null),
+                },
+              },
+              renderInline(heading[2], base, images),
+            ),
           )
           i += 1
           continue
@@ -2554,7 +2581,21 @@ function MentorPage(props) {
         h(MentorIcon, { size: 20 }),
         h('div', { style: S.title }, t.title),
         h('span', { style: S.chip }, catalog ? catalog.root : t.root),
-        h('span', { style: S.chip }, t.mode + ' · ' + [t.rule1, t.rule2, t.rule3, t.rule4].join(' / ')),
+        h(
+              'span',
+              {
+                style: {
+                  fontSize: 11,
+                  color: C.dim,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  maxWidth: 360,
+                },
+                title: [t.rule1, t.rule2, t.rule3, t.rule4].join(' / '),
+              },
+              [t.rule1, t.rule2, t.rule3, t.rule4].join(' · '),
+            ),
         h('div', { style: S.spacer }),
         h(
           'button',
